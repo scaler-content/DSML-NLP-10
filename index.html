@@ -1,0 +1,1752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Natural Language Processing 10 post read</title>
+<meta name="description" content="Lost in translation no more: seq2seq and neural machine translation with attention">
+<style>
+:root{
+  --paper:#EDEFF2; --paper-2:#F8F9FA; --sand:#DDE0E4; --sand-2:#B8BDC4;
+  --ink:#1B1E23; --ink-2:#484E57; --forest:#A3161F; --deep:#5C0E15; --moss:#B3202A; --sage:#C4C9CF; --mint:#F2DADB; --amber:#2F343B;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"URW Palladio L","Book Antiqua",Georgia,serif;
+  --sans:"Avenir Next","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --rail:230px; --wide:1000px; --prose:700px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--serif);font-size:18px;line-height:1.68;-webkit-font-smoothing:antialiased}
+a{color:var(--forest)}
+:focus-visible{outline:3px solid var(--moss);outline-offset:2px;border-radius:3px}
+h1,h2,h3,h4{font-family:var(--serif);line-height:1.12;margin:0;color:var(--deep);letter-spacing:-.01em}
+p{margin:0 0 1em}
+code,kbd,pre{font-family:var(--mono)}
+code{font-size:.86em;background:var(--sand);padding:.08em .38em;border-radius:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:-999px;top:8px;background:var(--forest);color:var(--paper);padding:8px 14px;z-index:99;border-radius:4px}
+.skip:focus{left:8px}
+
+/* ---------- hero ---------- */
+.hero{background:var(--deep);color:var(--paper);padding:clamp(40px,7vw,88px) 24px clamp(40px,6vw,72px)}
+.hero-in{max-width:1180px;margin:0 auto}
+.hero h1{color:var(--paper);font-size:clamp(2.4rem,6vw,4.7rem);font-weight:700;line-height:1;max-width:17ch;letter-spacing:-.025em}
+.hero .sub{font-size:clamp(1.15rem,2.2vw,1.55rem);color:var(--sage);margin:22px 0 0;max-width:34ch;line-height:1.3}
+.hero .lead{max-width:60ch;margin:26px 0 0;color:#E6E8EB;font-size:1.05rem}
+.strip-wrap{margin-top:44px;border-top:1px solid #B3202A;padding-top:22px}
+.strip-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:18px;font-family:var(--sans);font-size:.9rem;color:var(--sage)}
+.seg{display:inline-flex;border:1.5px solid var(--sage);border-radius:6px;overflow:hidden}
+.seg button{font:600 .9rem var(--sans);background:transparent;color:var(--paper);border:0;padding:8px 14px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--paper);color:var(--deep)}
+.seg button+button{border-left:1.5px solid var(--sage)}
+.strip{display:flex;flex-wrap:wrap;gap:8px;min-height:110px;align-content:flex-start}
+.strip .tile{font-size:clamp(1rem,2.1vw,1.45rem);padding:7px 13px}
+.strip-note{font-family:var(--sans);font-size:.92rem;color:#D5D9DE;margin:14px 0 0;max-width:62ch;min-height:3em}
+
+/* tiles = typeset slugs */
+.tile{display:inline-block;font-family:var(--mono);font-size:.92rem;line-height:1.25;padding:3px 9px;background:var(--paper-2);color:var(--ink);border:1px solid var(--forest);border-radius:3px;box-shadow:0 2px 0 var(--sand-2);white-space:pre-wrap;word-break:break-word}
+.tile.changed{background:var(--forest);color:var(--paper);border-color:var(--forest);box-shadow:0 2px 0 var(--deep)}
+.tile.gone{background:var(--sand);color:#4A5058;border-style:dashed;border-color:var(--ink-2);text-decoration:line-through;box-shadow:none}
+.tile.punct{background:transparent;box-shadow:none}
+.tile.keep{background:var(--mint)}
+.tile.warn{border-color:var(--amber);color:var(--amber);background:#D2D6DB}
+.hero .tile{border-color:var(--sage);box-shadow:0 2px 0 #3A0709}
+.hero .tile.punct{color:var(--sage);border-color:var(--moss)}
+.hero .tile.gone{background:#7A1A22;color:#D5D9DE;border-color:var(--sage)}
+.hero .tile.changed{background:var(--sage);color:var(--deep);border-color:var(--sage)}
+.enter{animation:drop .42s cubic-bezier(.2,.8,.3,1) both}
+@keyframes drop{from{opacity:0;transform:translateY(-10px) rotate(-1.2deg)}to{opacity:1;transform:none}}
+
+/* ---------- layout ---------- */
+.shell{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);max-width:1320px;margin:0 auto;gap:0 40px;padding:0 24px}
+.rail{position:sticky;top:0;align-self:start;height:100vh;padding:34px 0;overflow:auto;font-family:var(--sans)}
+.rail h2{font:700 .95rem var(--sans);color:var(--deep);margin-bottom:12px;letter-spacing:0}
+.rail ol{list-style:none;margin:0;padding:0;counter-reset:s}
+.rail li{counter-increment:s}
+.rail a{display:flex;gap:10px;padding:7px 10px;margin-left:-10px;border-radius:5px;font-size:.88rem;line-height:1.3;text-decoration:none;color:var(--ink-2)}
+.rail a::before{content:counter(s);font-weight:700;min-width:1.2em;color:var(--moss)}
+.rail a:hover{background:var(--sand)}
+.rail a[aria-current="true"]{background:var(--forest);color:var(--paper)}
+.rail a[aria-current="true"]::before{color:var(--sage)}
+.prog{height:4px;background:var(--sand);border-radius:2px;margin:18px 0 0;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--moss)}
+.mtoc{display:none;font-family:var(--sans);background:var(--sand);padding:10px 24px;position:sticky;top:0;z-index:20;border-bottom:1px solid var(--sand-2)}
+.mtoc summary{font-weight:700;cursor:pointer;color:var(--deep)}
+.mtoc ol{margin:10px 0 4px;padding-left:1.3em;font-size:.95rem}
+main{min-width:0;padding-bottom:60px}
+section.s{padding:64px 0 8px}
+section.s+section.s{border-top:1px solid var(--sand-2)}
+.s-head{display:grid;grid-template-columns:auto 1fr;gap:6px 22px;align-items:baseline;max-width:var(--prose);margin-bottom:26px}
+.s-head .n{font:700 clamp(2.6rem,6vw,4.4rem)/1 var(--serif);color:#9DA3AB}
+.s-head h2{font-size:clamp(1.8rem,3.6vw,2.7rem)}
+.s-head p{grid-column:2;margin:6px 0 0;color:var(--ink-2);font-size:1.05rem}
+.prose{max-width:var(--prose)}
+.prose h3{font-size:1.4rem;margin:2em 0 .5em}
+.prose ul,.prose ol{padding-left:1.2em}
+.prose li{margin:.35em 0}
+.wide{max-width:var(--wide)}
+.ui{font-family:var(--sans)}
+
+/* outcomes */
+.outcomes{max-width:var(--prose);margin:0 0 6px;padding:0;list-style:none;counter-reset:o}
+.outcomes li{counter-increment:o;display:grid;grid-template-columns:2.2rem 1fr;gap:4px 8px;padding:12px 0;border-top:1px solid var(--sand-2)}
+.outcomes li::before{content:counter(o);font:700 1.2rem var(--serif);color:var(--moss)}
+.pre-s{padding-top:44px}
+
+/* callouts */
+.call{max-width:var(--prose);border-left:5px solid var(--forest);background:var(--mint);padding:16px 20px;margin:26px 0;border-radius:0 8px 8px 0}
+.call p:last-child{margin-bottom:0}
+.call strong.t{display:block;font-family:var(--sans);font-size:.95rem;margin-bottom:4px;color:var(--deep)}
+.call.warn{border-color:var(--amber);background:#D2D6DB}
+.call.warn strong.t{color:var(--amber)}
+.call.big{background:var(--forest);color:var(--paper);border-color:var(--sage);font-size:1.3rem;line-height:1.4}
+.call.big strong.t{color:var(--sage)}
+.fig{max-width:520px;margin:22px 0}
+.fig img{width:100%;height:auto;display:block;border-radius:10px;border:1px solid var(--sand-2)}
+
+/* labs */
+.lab{background:var(--sand);border:1px solid var(--sand-2);border-radius:12px;margin:30px 0;max-width:var(--wide);overflow:hidden}
+.lab>header{background:var(--forest);color:var(--paper);padding:12px 20px;font-family:var(--sans);display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+.lab>header b{font-size:1rem}
+.lab>header span{font-size:.88rem;color:#F2D6D8}
+.lab .body{padding:20px}
+.lab label.f{display:block;font:600 .88rem var(--sans);margin-bottom:6px;color:var(--deep)}
+.lab textarea,.lab input[type=text]{width:100%;font:1rem/1.45 var(--mono);padding:10px 12px;border:1.5px solid var(--forest);border-radius:6px;background:var(--paper-2);color:var(--ink);resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.chip{font:600 .84rem var(--sans);padding:6px 12px;border-radius:999px;border:1.5px solid var(--forest);background:var(--paper-2);color:var(--forest);cursor:pointer}
+.chip:hover{background:var(--mint)}
+.chip[aria-pressed="true"]{background:var(--forest);color:var(--paper)}
+.opts{display:flex;flex-wrap:wrap;gap:8px 20px;margin:16px 0 4px;font-family:var(--sans);font-size:.92rem}
+.opts label{display:inline-flex;gap:8px;align-items:center;cursor:pointer}
+.opts input{width:18px;height:18px;accent-color:var(--forest)}
+.opts fieldset{border:0;padding:0;margin:0;display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center}
+.opts legend{font-weight:700;color:var(--deep);padding:0;margin-right:6px;float:left}
+.steps{margin:18px 0 0;display:grid;gap:0;border:1px solid var(--sand-2);border-radius:8px;overflow:hidden;background:var(--paper-2)}
+.step{display:grid;grid-template-columns:210px 1fr;gap:4px 16px;padding:10px 14px;border-top:1px solid var(--sand)}
+.step:first-child{border-top:0}
+.step .k{font:600 .86rem var(--sans);color:var(--ink-2)}
+.step .k small{display:block;font-weight:400;color:var(--moss)}
+.step .v{font-family:var(--mono);font-size:.92rem;word-break:break-word;white-space:pre-wrap}
+.step.off .v{color:#5A6068;font-style:italic;font-family:var(--sans)}
+.step.chg .k::after{content:" changed";font-weight:700;color:var(--forest)}
+.out{margin-top:16px;padding:14px 16px;background:var(--paper-2);border-radius:8px;border:1.5px solid var(--forest)}
+.out h4{font:700 .95rem var(--sans);margin-bottom:8px}
+.out .tiles{display:flex;flex-wrap:wrap;gap:7px}
+.empty{font:italic .95rem var(--sans);color:var(--ink-2)}
+.sig{margin:16px 0 0;display:grid;gap:8px}
+.sig div{display:flex;gap:10px;align-items:flex-start;font:.92rem/1.4 var(--sans);padding:9px 12px;border-radius:7px;background:var(--paper-2);border:1px solid var(--sand-2)}
+.sig .ic{font-weight:800;min-width:1.4em;text-align:center}
+.sig .ok .ic{color:var(--moss)}
+.sig .bad{background:#D2D6DB;border-color:var(--amber)}
+.sig .bad .ic{color:var(--amber)}
+.tbl{width:100%;border-collapse:collapse;font-family:var(--sans);font-size:.92rem;background:var(--paper-2)}
+.tbl th,.tbl td{border:1px solid var(--sand-2);padding:8px 12px;text-align:left;vertical-align:top}
+.tbl th{background:var(--forest);color:var(--paper);font-weight:600}
+.tbl tbody th{background:var(--mint);color:var(--deep)}
+.tbl td.m,.tbl code{font-family:var(--mono)}
+.tw{overflow-x:auto;max-width:var(--wide);margin:22px 0;border-radius:8px}
+.tw .tbl{min-width:560px}
+.mini{font:.88rem/1.45 var(--sans);color:var(--ink-2);margin-top:12px}
+
+/* stepper */
+.stepper{max-width:var(--wide);margin:30px 0;border:1px solid var(--sand-2);border-radius:12px;overflow:hidden;background:var(--paper-2)}
+.stepper .rail6{display:grid;grid-template-columns:repeat(6,1fr);background:var(--sand);border-bottom:1px solid var(--sand-2)}
+.stepper .rail6 button{font:600 .88rem var(--sans);padding:14px 6px;border:0;border-right:1px solid var(--sand-2);background:transparent;color:var(--ink-2);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}
+.stepper .rail6 button:last-child{border-right:0}
+.stepper .rail6 button b{font:700 1.2rem var(--serif);color:var(--moss)}
+.stepper .rail6 button[aria-selected="true"]{background:var(--forest);color:var(--paper)}
+.stepper .rail6 button[aria-selected="true"] b{color:var(--sage)}
+.stepper .pane{padding:22px 24px}
+.stepper .pane h3{font-size:1.5rem;margin-bottom:6px}
+.stepper .ba{display:grid;gap:12px;margin-top:16px}
+.stepper .ba .row{display:grid;grid-template-columns:70px 1fr;gap:12px;align-items:start}
+.stepper .ba .lbl{font:700 .85rem var(--sans);color:var(--moss);padding-top:4px}
+.stepper .tiles{display:flex;flex-wrap:wrap;gap:6px}
+.stepper .note{font:.92rem/1.45 var(--sans);color:var(--ink-2);margin-top:16px;padding-top:12px;border-top:1px dashed var(--sand-2)}
+.stepper .nav{display:flex;justify-content:space-between;padding:0 24px 20px}
+.btn{font:700 .9rem var(--sans);background:var(--forest);color:var(--paper);border:0;border-radius:6px;padding:9px 16px;cursor:pointer}
+.btn:hover{background:var(--moss)}
+.btn.ghost{background:transparent;color:var(--forest);border:1.5px solid var(--forest)}
+.btn.ghost:hover{background:var(--mint)}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+
+/* inbox annotate */
+.inbox{display:grid;gap:14px;max-width:var(--wide);margin:26px 0}
+.msg{background:var(--paper-2);border:1px solid var(--sand-2);border-radius:10px;padding:14px 18px;font-size:1.12rem;line-height:1.9}
+.msg .who{display:block;font:600 .8rem var(--sans);color:var(--moss);line-height:1.2;margin-bottom:2px}
+.hl{font:inherit;color:inherit;background:var(--mint);border:0;border-bottom:3px solid var(--forest);padding:0 2px;cursor:pointer;border-radius:2px}
+.hl.noise{background:var(--sand);border-bottom:3px dotted var(--ink-2)}
+.hl[aria-expanded="true"]{background:var(--forest);color:var(--paper);border-bottom-color:var(--forest)}
+.hl:hover{filter:brightness(.96)}
+.hl.dim{opacity:.28}
+.detail{max-width:var(--wide);min-height:92px;border:1.5px solid var(--forest);border-radius:10px;padding:14px 18px;background:var(--paper-2);font-family:var(--sans);font-size:.95rem}
+.detail b{font-family:var(--serif);font-size:1.1rem;display:block;margin-bottom:2px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;font:.88rem var(--sans);margin:6px 0 0;align-items:center}
+.legend .hl{cursor:default;padding:1px 8px}
+
+/* nltk vs spacy */
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:var(--wide);margin:26px 0}
+.vs .col{border:1.5px solid var(--forest);border-radius:12px;padding:18px;background:var(--paper-2)}
+.vs h3{font-size:1.25rem}
+.vs .sub{font:.88rem var(--sans);color:var(--ink-2);margin:2px 0 14px}
+.toolrow{display:flex;flex-wrap:wrap;gap:8px}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.flow .arr{font-weight:800;color:var(--moss)}
+.flow .box{font:600 .85rem var(--mono);padding:6px 10px;border-radius:5px;background:var(--forest);color:var(--paper)}
+.attrs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+
+/* code */
+details.code{max-width:var(--wide);margin:18px 0;border:1px solid var(--sand-2);border-radius:10px;background:var(--paper-2);overflow:hidden}
+details.code>summary{font:700 .92rem var(--sans);padding:11px 16px;cursor:pointer;background:var(--sand);color:var(--deep)}
+details.code pre{margin:0;padding:16px;overflow:auto;font-size:.84rem;line-height:1.55;background:var(--deep);color:#ECEEF0}
+details.code .res{padding:12px 16px;border-top:1px solid var(--sand-2);font:.84rem/1.5 var(--mono);background:var(--mint);white-space:pre-wrap;overflow:auto}
+details.code .res b{font:700 .85rem var(--sans);display:block;margin-bottom:4px}
+.tabs{max-width:var(--wide);margin:26px 0;border:1px solid var(--sand-2);border-radius:12px;overflow:hidden;background:var(--paper-2)}
+.tabs [role=tablist]{display:flex;flex-wrap:wrap;background:var(--sand);border-bottom:1px solid var(--sand-2)}
+.tabs [role=tab]{font:700 .92rem var(--sans);padding:12px 20px;border:0;background:transparent;color:var(--ink-2);cursor:pointer;border-right:1px solid var(--sand-2)}
+.tabs [role=tab][aria-selected="true"]{background:var(--forest);color:var(--paper)}
+.tabs [role=tabpanel]{padding:20px 22px}
+.tabs [role=tabpanel] pre{margin:12px 0 0;padding:14px;border-radius:8px;overflow:auto;font-size:.84rem;line-height:1.55;background:var(--deep);color:#ECEEF0}
+.tabs [role=tabpanel] .res{margin-top:10px;padding:10px 14px;background:var(--mint);border-radius:8px;font:.84rem/1.5 var(--mono);white-space:pre-wrap}
+
+/* quiz */
+.quiz{max-width:var(--prose);margin:34px 0;border:2px solid var(--forest);border-radius:12px;background:var(--paper-2);overflow:hidden}
+.quiz .qh{background:var(--forest);color:var(--paper);font:700 .92rem var(--sans);padding:9px 18px}
+.quiz .qb{padding:18px 20px}
+.quiz .q{font-size:1.1rem;margin:0 0 14px}
+.quiz .opt{display:flex;gap:12px;width:100%;text-align:left;font:1rem/1.4 var(--serif);padding:11px 14px;margin:0 0 8px;border:1.5px solid var(--sage);background:var(--paper);border-radius:8px;cursor:pointer;color:var(--ink)}
+.quiz .opt:hover:not([disabled]){background:var(--mint);border-color:var(--forest)}
+.quiz .opt .mk{font:700 .95rem var(--sans);min-width:1.5em;color:var(--moss)}
+.quiz .opt.right{background:var(--mint);border:2px solid var(--forest)}
+.quiz .opt.wrong{background:#D2D6DB;border:2px solid var(--amber)}
+.quiz .opt[disabled]{cursor:default}
+.quiz .fb{margin-top:12px;font-size:1rem;display:none}
+.quiz .fb.show{display:block}
+.quiz .fb b{font-family:var(--sans)}
+
+/* accordion */
+.acc{max-width:var(--prose);margin:20px 0}
+.acc details{border:1px solid var(--sand-2);border-radius:10px;background:var(--paper-2);margin-bottom:10px;overflow:hidden}
+.acc summary{font:700 1.05rem var(--serif);padding:14px 18px;cursor:pointer;color:var(--deep)}
+.acc details[open] summary{background:var(--mint);border-bottom:1px solid var(--sand-2)}
+.acc .ans{padding:14px 18px}
+.acc .ans p:last-child{margin-bottom:0}
+.acc .why{font:.92rem var(--sans);color:var(--ink-2);border-top:1px dashed var(--sand-2);padding-top:10px;margin-top:10px}
+
+/* task lens */
+.lens{max-width:var(--wide);margin:26px 0;border:1px solid var(--sand-2);border-radius:12px;overflow:hidden;background:var(--paper-2)}
+.lens .pane{padding:20px 24px}
+.lens h3{font-size:1.3rem;margin-bottom:6px}
+.keepdrop{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.keepdrop>div{border-radius:8px;padding:12px 14px;font:.92rem/1.45 var(--sans)}
+.keepdrop .k{background:var(--mint);border:1px solid var(--forest)}
+.keepdrop .d{background:var(--sand);border:1px dashed var(--ink-2)}
+.keepdrop b{display:block;margin-bottom:4px}
+.keepdrop ul{margin:0;padding-left:1.1em}
+.copy{margin-top:8px}
+pre.prompt{white-space:pre-wrap;font:.9rem/1.55 var(--mono);background:var(--paper-2);border:1px solid var(--sand-2);border-left:5px solid var(--forest);border-radius:0 8px 8px 0;padding:14px 16px;max-width:var(--prose);margin:14px 0 8px}
+.check{list-style:none;padding:0;margin:12px 0;max-width:var(--prose);font-family:var(--sans)}
+.check li{margin:8px 0}
+.check label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.check input{width:19px;height:19px;margin-top:2px;accent-color:var(--forest)}
+.check input:checked+span{text-decoration:line-through;color:var(--ink-2)}
+
+/* wrap */
+.can{max-width:var(--prose);list-style:none;padding:0;font-family:var(--sans)}
+.can li{padding:11px 0 11px 34px;border-top:1px solid var(--sand-2);position:relative}
+.can li::before{content:"✓";position:absolute;left:4px;top:10px;font-weight:800;color:var(--moss)}
+.next{max-width:var(--wide);background:var(--deep);color:var(--paper);border-radius:14px;padding:28px 30px;margin:34px 0}
+.next h3{color:var(--paper);font-size:1.6rem}
+.next p{color:#E6E8EB}
+.next .q{font-style:italic;font-size:1.15rem;color:var(--paper);border-left:4px solid var(--sage);padding-left:16px;margin:16px 0}
+.next .tiles{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.next .tile{border-color:var(--sage)}
+
+footer.site{background:var(--deep);color:var(--paper);padding:34px 24px;margin-top:40px}
+footer.site .in{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;font-family:var(--sans)}
+footer.site b{font:700 1.2rem var(--serif)}
+footer.site span{color:var(--sage);font-size:.9rem}
+
+@media (max-width:1100px){
+  .shell{display:block;padding:0 20px}
+  .rail{display:none}
+  .mtoc{display:block}
+}
+@media (max-width:760px){
+  body{font-size:17px}
+  .vs,.keepdrop{grid-template-columns:1fr}
+  .step{grid-template-columns:1fr}
+  .stepper .rail6{grid-template-columns:repeat(6,minmax(84px,1fr));overflow-x:auto}
+  .stepper .rail6 button{font-size:.78rem;padding:10px 4px}
+  .stepper .ba .row{grid-template-columns:1fr;gap:2px}
+  .s-head{grid-template-columns:1fr}
+  .s-head p{grid-column:1}
+  .s-head .n{font-size:2.4rem}
+  .lab .body,.stepper .pane{padding:16px}
+}
+
+.lens [role=tabpanel].pane{padding:20px 24px}
+
+/* ---------- session 2 additions ---------- */
+.ann{display:flex;flex-wrap:wrap;gap:18px 6px;align-items:flex-end;padding:4px 0}
+.acol{display:flex;flex-direction:column;align-items:center;gap:6px}
+.acol .lbl{font:700 .72rem var(--sans);min-height:1.2em;color:var(--moss);white-space:nowrap}
+.hero .acol .lbl{color:var(--sage)}
+.grp{display:inline-flex;flex-direction:column;border-bottom:4px solid var(--forest);padding-bottom:5px;margin:0 3px}
+.hero .grp{border-color:var(--sage)}
+.grp .in{display:flex;gap:6px;align-items:flex-end}
+.grp .cap{font:700 .74rem var(--sans);text-align:center;color:var(--forest);margin-top:6px}
+.hero .grp .cap{color:var(--sage)}
+.grp.ent{border-bottom-style:double;border-bottom-width:6px}
+.tile.head{background:var(--forest);color:var(--paper);border-color:var(--forest)}
+.tile.sel{outline:3px solid var(--deep);outline-offset:2px}
+button.tile{cursor:pointer;font-family:var(--mono)}
+button.tile.dim,.dim{opacity:.3}
+.pos-btn{border:0;background:none;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px}
+.dattr{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+.dattr div{background:var(--paper);border:1px solid var(--sand-2);border-radius:6px;padding:8px 10px;font:.86rem/1.3 var(--sans)}
+.dattr b{display:block;font:700 .76rem var(--sans);color:var(--moss);margin-bottom:2px}
+.dattr span{font-family:var(--mono);word-break:break-word}
+.dattr small{display:block;color:var(--ink-2);font-size:.76rem;margin-top:2px}
+.depwrap{overflow-x:auto;background:var(--paper-2);border:1px solid var(--sand-2);border-radius:8px;padding:6px}
+.depwrap svg{display:block;margin:0 auto}
+.depwrap text{font-family:var(--mono)}
+.dg{cursor:pointer}
+.dg:focus-visible{outline:none}
+.dg:focus-visible .tw{stroke:var(--deep);stroke-width:3}
+.tw{fill:var(--paper);stroke:var(--forest);stroke-width:1.3}
+.dg.sel .tw{fill:var(--forest)}
+.dg.sel .tt{fill:var(--paper)}
+.tt{fill:var(--ink);font-size:15px}
+.pl{fill:var(--moss);font:700 11px var(--sans)}
+.arc{fill:none;stroke:var(--ink-2);stroke-width:1.6}
+.arc.hi{stroke:var(--forest);stroke-width:3}
+.arc.lo{opacity:.25}
+.al{fill:var(--ink);font:700 11px var(--sans);paint-order:stroke;stroke:var(--paper-2);stroke-width:4px}
+.al.hi{fill:var(--forest)}
+.ah{fill:var(--ink-2)}
+.ah.hi{fill:var(--forest)}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:var(--wide);margin:24px 0}
+.cmp>div{border:1.5px solid var(--forest);border-radius:12px;padding:16px;background:var(--paper-2)}
+.cmp h4{font:700 1rem var(--sans);margin-bottom:8px;color:var(--deep)}
+.nest{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:flex-start;border:2px solid var(--forest);border-radius:8px;padding:18px 8px 8px;position:relative;font-family:var(--mono);font-size:.9rem}
+.nest>b,.nest .nest>b{position:absolute;top:2px;left:8px;font:700 .68rem var(--sans);color:var(--forest)}
+.nest .nest{border-color:var(--moss);background:var(--mint)}
+.nest .nest .nest{background:var(--paper)}
+.mat{overflow:auto;max-height:480px;border:1px solid var(--sand-2);border-radius:8px;background:var(--paper-2)}
+.mat table{border-collapse:separate;border-spacing:0;font:.82rem var(--sans);width:max-content;min-width:100%}
+.mat th,.mat td{padding:0;border-bottom:1px solid var(--sand);border-right:1px solid var(--sand);text-align:center}
+.mat thead th{position:sticky;top:0;background:var(--forest);color:var(--paper);padding:7px 8px;z-index:2;font-family:var(--mono);font-weight:600}
+.mat tbody th{position:sticky;left:0;background:var(--sand);padding:7px 10px;text-align:left;z-index:1;font:700 .8rem var(--sans);color:var(--deep);white-space:nowrap}
+.mat thead th:first-child{left:0;z-index:3}
+.mat td button{display:block;width:100%;min-width:52px;border:0;background:transparent;padding:8px 6px;font:.8rem var(--mono);color:var(--ink);cursor:pointer}
+.mat td button:hover{outline:2px solid var(--forest);outline-offset:-2px}
+.mat td button[aria-pressed="true"]{outline:3px solid var(--deep);outline-offset:-3px;font-weight:700}
+.mat td.z button{color:#8A9099}
+.bars{display:grid;gap:6px;margin-top:8px}
+.bar{display:grid;grid-template-columns:110px 1fr 108px;gap:10px;align-items:center;font:.84rem var(--sans)}
+.bar .t{font-family:var(--mono);text-align:right}
+.bar .tr{background:var(--sand);height:16px;border-radius:3px;overflow:hidden}
+.bar .tr i{display:block;height:100%;background:var(--forest)}
+.bar .n{color:var(--ink-2)}
+.explain{margin-top:14px;padding:14px 16px;background:var(--paper-2);border:1.5px solid var(--forest);border-radius:8px;font:.92rem/1.55 var(--sans)}
+.explain code{font-size:.86rem}
+.explain .eq{font-family:var(--mono);font-size:.88rem;display:block;margin:4px 0;padding:6px 10px;background:var(--sand);border-radius:5px;overflow-x:auto}
+.formula{max-width:var(--prose);margin:18px 0;padding:16px 20px;background:var(--paper-2);border:1px solid var(--sand-2);border-left:5px solid var(--forest);border-radius:0 8px 8px 0;font-size:1.1rem}
+.formula i{font-style:italic}
+.cloud{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;justify-content:center;padding:22px 14px;background:var(--paper-2);border:1px solid var(--sand-2);border-radius:8px;min-height:120px}
+.cloud span{line-height:1.05;font-family:var(--serif);font-weight:700}
+.cloud-pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cloud-pair h4{font:700 .92rem var(--sans);margin-bottom:6px}
+.cloud-pair .src{font:italic 1rem var(--serif);margin:0 0 8px}
+.flow6{max-width:var(--prose);list-style:none;margin:0;padding:0;counter-reset:f}
+.flow6 li{counter-increment:f;display:grid;grid-template-columns:2.4rem 1fr;gap:2px 10px;padding:12px 0;border-top:1px solid var(--sand-2)}
+.flow6 li::before{content:counter(f);grid-row:span 2;font:700 1.5rem var(--serif);color:var(--forest)}
+.flow6 b{font-family:var(--sans)}
+.flow6 span{color:var(--ink-2);font-family:var(--sans);font-size:.95rem}
+.reveal{margin:10px 0 0}
+.reveal .rv{margin-top:14px;display:none}
+.reveal .rv.show{display:block}
+.tbl td.c{text-align:center}
+@media (max-width:760px){.cmp,.cloud-pair{grid-template-columns:1fr}.bar{grid-template-columns:84px 1fr 80px}}
+.lab .seg,.lens .seg{border-color:var(--forest)}
+.lab .seg button{color:var(--forest)}
+.lab .seg button[aria-pressed="true"]{background:var(--forest);color:var(--paper)}
+.lab .seg button+button{border-left-color:var(--forest)}
+.hero .chip{border-color:var(--sage);background:transparent;color:var(--paper);text-align:left}
+.hero .chip:hover{background:#7A1A22}
+.hero .chip[aria-pressed="true"]{background:var(--paper);color:var(--deep)}
+.hero .tile.head{background:var(--sage);color:var(--deep);border-color:var(--sage)}
+.hero .acol .tile,.hero .grp .tile{font-size:clamp(.95rem,1.8vw,1.25rem);padding:6px 11px}
+
+/* ---------- session 3 additions ---------- */
+.vt{display:flex;flex-wrap:wrap;gap:16px 6px;align-items:flex-end;padding:4px 0}
+.vt .acol .lbl{font:700 .74rem var(--sans);color:var(--ink-2);min-height:1.2em}
+.hero .vt .acol .lbl{color:var(--sage)}
+.tile.vpos{background:var(--mint);border-color:var(--forest);color:var(--deep);box-shadow:0 2px 0 var(--forest)}
+.tile.vneg{background:var(--amber);border-color:var(--amber);color:var(--paper);box-shadow:0 2px 0 var(--ink)}
+.hero .tile.vpos{background:var(--paper);color:var(--deep);border-color:var(--paper);box-shadow:0 2px 0 #B3202A}
+.hero .tile.vneg{background:#1B1E23;color:var(--paper);border-color:var(--sage);box-shadow:0 2px 0 #000}
+.hero .tile.vneu{background:transparent;color:var(--sage);border-color:var(--sage);box-shadow:none}
+.vt .acol .lbl.p::before{content:"+";font-weight:800}
+.vt .acol .lbl.n::before{content:"\2212";font-weight:800}
+
+/* compound meter */
+.meter{margin:40px 8px 44px;position:relative;font-family:var(--sans)}
+.meter .trk{display:flex;height:18px;border-radius:9px;overflow:hidden;border:1.5px solid var(--ink-2);background:var(--paper-2)}
+.meter .z{display:flex;align-items:center;font:700 .72rem var(--sans);letter-spacing:.02em;padding:0 10px;color:var(--ink-2);white-space:nowrap;overflow:hidden}
+.meter .z.neg{flex:0 0 47.5%;background:repeating-linear-gradient(135deg,#C9CDD3 0 6px,#B8BDC4 6px 12px)}
+.meter .z.neu{flex:0 0 5%;background:var(--paper-2);border-left:1.5px solid var(--ink-2);border-right:1.5px solid var(--ink-2);padding:0}
+.meter .z.pos{flex:1;background:var(--mint);justify-content:flex-end;color:var(--deep)}
+.meter .mk{position:absolute;top:-30px;transform:translateX(-50%);transition:left .25s ease;text-align:center;pointer-events:none}
+.meter .mk b{display:block;background:var(--ink);color:var(--paper);font:700 .8rem var(--mono);padding:2px 8px;border-radius:4px;white-space:nowrap}
+.meter .mk::after{content:"";display:block;margin:0 auto;width:0;height:0;border:6px solid transparent;border-top-color:var(--ink);border-bottom:0}
+.meter .ticks{display:flex;justify-content:space-between;font:.74rem var(--sans);color:var(--ink-2);margin-top:6px}
+.meter .mid{position:absolute;left:50%;top:22px;transform:translateX(-50%);font:.72rem var(--sans);color:var(--ink-2);margin-top:6px;pointer-events:none;background:transparent}
+.hero .meter{margin-top:34px}
+.hero .meter .trk{border-color:var(--sage)}
+.hero .meter .ticks,.hero .meter .mid{color:var(--sage)}
+.hero .meter .mk b{background:var(--paper);color:var(--deep)}
+.hero .meter .mk::after{border-top-color:var(--paper)}
+
+/* pos/neu/neg stack */
+.stack{display:flex;height:34px;border-radius:7px;overflow:hidden;border:1.5px solid var(--ink-2);font:700 .8rem var(--mono)}
+.stack>div{display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden;white-space:nowrap;transition:flex-basis .25s}
+.stack .sp{background:var(--forest);color:var(--paper)}
+.stack .sn{background:var(--sage);color:var(--ink)}
+.stack .sg{background:repeating-linear-gradient(135deg,var(--amber) 0 6px,#3F454D 6px 12px);color:var(--paper)}
+.stack-key{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 0;font:.84rem var(--sans);color:var(--ink-2)}
+.stack-key i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px;border:1px solid var(--ink-2)}
+.stack-key .kp i{background:var(--forest)}.stack-key .kn i{background:var(--sage)}.stack-key .kg i{background:var(--amber)}
+
+.verdict{display:inline-flex;align-items:center;gap:8px;font:700 1rem var(--sans);padding:6px 14px;border-radius:999px;border:2px solid var(--ink);background:var(--paper-2)}
+.verdict.Positive{background:var(--mint);border-color:var(--forest);color:var(--deep)}
+.verdict.Negative{background:var(--amber);border-color:var(--amber);color:var(--paper)}
+.verdict.Neutral{background:var(--sand);color:var(--ink)}
+.rowflex{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin:20px 0 14px}
+.big{font:700 2rem/1 var(--mono);color:var(--deep)}
+.big small{display:block;font:600 .74rem var(--sans);color:var(--ink-2);margin-top:4px}
+.lab textarea{min-height:64px}
+.wt{width:100%;border-collapse:collapse;font:.88rem var(--sans);margin-top:14px;background:var(--paper-2)}
+.wt th,.wt td{border:1px solid var(--sand-2);padding:6px 10px;text-align:left;vertical-align:top}
+.wt th{background:var(--sand);color:var(--deep)}
+.wt td.num{font-family:var(--mono);text-align:right;white-space:nowrap}
+.wt td .tag{display:inline-block;font:700 .72rem var(--sans);background:var(--mint);border:1px solid var(--forest);color:var(--deep);border-radius:4px;padding:0 6px;margin:0 4px 2px 0}
+.wt tr.zero td{color:#5A6068}
+.hint{font:.86rem/1.45 var(--sans);color:var(--ink-2);margin:10px 0 0}
+
+/* cue explorer bars */
+.cue{display:grid;gap:7px;margin-top:14px}
+.cue .r{display:grid;grid-template-columns:minmax(150px,1.2fr) 3fr 70px;gap:10px;align-items:center;font:.86rem var(--sans)}
+.cue .nm b{display:block}
+.cue .nm span{color:var(--ink-2);font-size:.78rem}
+.cue .tr{position:relative;height:20px;background:var(--sand);border-radius:4px}
+.cue .tr::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.cue .tr i{position:absolute;top:0;bottom:0;background:var(--forest)}
+.cue .tr i.neg{background:repeating-linear-gradient(135deg,var(--amber) 0 5px,#3F454D 5px 10px)}
+.cue .v{font:700 .86rem var(--mono);text-align:right}
+.cue .r button{all:unset;cursor:pointer;display:contents}
+.cue .r[aria-pressed="true"] .nm b{color:var(--forest);text-decoration:underline}
+
+/* plane */
+.plane{width:100%;max-width:640px;height:auto;display:block;margin:12px 0}
+.plane text{font-family:var(--sans)}
+.plane .ax{stroke:var(--ink-2);stroke-width:1.2}
+.plane .gr{stroke:var(--sand-2);stroke-width:1}
+.plane .q{font-size:11px;fill:var(--ink-2)}
+.plane .pt circle{fill:var(--forest);stroke:var(--paper);stroke-width:2}
+.plane .pt text{fill:var(--paper);font-size:11px;font-weight:700;text-anchor:middle}
+.plane .you circle{fill:none;stroke:var(--ink);stroke-width:3.5}.plane .you text{fill:var(--ink);font-size:10px;font-weight:700;text-anchor:middle}
+.plane .pt.sel circle{stroke:var(--ink);stroke-width:3}
+.plane .pt{cursor:pointer}
+
+/* emotion grid */
+.emo{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;max-width:var(--wide);margin:22px 0}
+.emo button{font:700 .98rem var(--sans);padding:14px 10px;border:1.5px solid var(--forest);border-radius:10px;background:var(--paper-2);color:var(--deep);cursor:pointer;text-align:center}
+.emo button:hover{background:var(--mint)}
+.emo button[aria-pressed="true"]{background:var(--forest);color:var(--paper)}
+.emo button.sent{border-style:dashed;background:var(--sand)}
+.emo button.sent[aria-pressed="true"]{background:var(--ink);border-color:var(--ink)}
+.emo-detail{max-width:var(--wide);margin:-6px 0 22px;padding:14px 18px;background:var(--paper-2);border:1px solid var(--sand-2);border-left:5px solid var(--forest);border-radius:0 8px 8px 0;font:.95rem/1.5 var(--sans);min-height:3.2em}
+.emo-detail .tiles{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+mark.m{background:var(--mint);color:var(--deep);border-bottom:3px solid var(--forest);padding:0 2px;border-radius:2px;font-weight:600}
+.catrow{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.cat{font:700 .72rem var(--sans);padding:1px 8px;border-radius:999px;border:1.5px solid var(--forest);background:var(--paper-2);color:var(--deep)}
+.cat.s{border-style:dashed;background:var(--sand)}
+.lexgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:10px}
+.lexgrid div{background:var(--paper);border:1px solid var(--sand-2);border-radius:6px;padding:7px 10px;font:.84rem/1.35 var(--sans)}
+.lexgrid b{font-family:var(--mono);display:block}
+.bar.click{cursor:pointer}
+.bar.click[aria-pressed="true"] .t{font-weight:800;color:var(--forest)}
+.bar.click{all:unset;box-sizing:border-box;display:grid;grid-template-columns:110px 1fr 108px;gap:10px;align-items:center;font:.84rem var(--sans);cursor:pointer;padding:2px 4px;border-radius:5px;width:100%}
+.bar.click:hover{background:var(--mint)}
+.bar.click:focus-visible{outline:3px solid var(--moss)}
+.bar.click[aria-pressed="true"]{background:var(--mint);outline:1.5px solid var(--forest)}
+
+/* afinn diverging */
+.dv{display:grid;gap:6px;margin-top:12px}
+.dv .r{display:grid;grid-template-columns:110px 1fr 40px;gap:10px;align-items:center;font:.86rem var(--sans)}
+.dv .r .t{font-family:var(--mono);text-align:right}
+.dv .tr{position:relative;height:22px;background:var(--sand);border-radius:4px;background-image:linear-gradient(90deg,transparent calc(10% - 1px),var(--sand-2) calc(10% - 1px) 10%,transparent 10% calc(20% - 1px),var(--sand-2) calc(20% - 1px) 20%,transparent 20% calc(30% - 1px),var(--sand-2) calc(30% - 1px) 30%,transparent 30% calc(40% - 1px),var(--sand-2) calc(40% - 1px) 40%,transparent 40% calc(60% - 1px),var(--sand-2) calc(60% - 1px) 60%,transparent 60% calc(70% - 1px),var(--sand-2) calc(70% - 1px) 70%,transparent 70% calc(80% - 1px),var(--sand-2) calc(80% - 1px) 80%,transparent 80% calc(90% - 1px),var(--sand-2) calc(90% - 1px) 90%,transparent 90%)}
+.dv .tr::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.dv .tr i{position:absolute;top:0;bottom:0}
+.dv .tr i.p{background:var(--forest)}
+.dv .tr i.n{background:repeating-linear-gradient(135deg,var(--amber) 0 5px,#3F454D 5px 10px)}
+.dv .v{font:700 .86rem var(--mono)}
+.dv .axis{display:grid;grid-template-columns:110px 1fr 40px;gap:10px;font:.72rem var(--sans);color:var(--ink-2)}
+.dv .axis div{display:flex;justify-content:space-between}
+.sumline{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:16px;align-items:flex-end}
+.rep{display:flex;gap:4px;align-items:center}
+
+/* disagreement matrix */
+.dm{width:100%;border-collapse:collapse;font:.9rem var(--sans);background:var(--paper-2)}
+.dm th,.dm td{border:1px solid var(--sand-2);padding:9px 10px;text-align:center;vertical-align:middle}
+.dm thead th{background:var(--forest);color:var(--paper)}
+.dm tbody th{text-align:left;background:var(--mint);color:var(--deep);font-weight:600;min-width:210px}
+.dm td{font-weight:700;white-space:nowrap}
+.dm td small{display:block;font:500 .74rem var(--mono);color:inherit;opacity:.85}
+.dm td.up{background:var(--mint);color:var(--deep)}
+.dm td.dn{background:var(--amber);color:var(--paper)}
+.dm td.eq{background:var(--sand);color:var(--ink)}
+.dm tr.dis th::after{content:"Tools disagree";font:700 .72rem var(--sans);color:var(--forest);display:block}
+.dm tr.agr th::after{content:"Tools agree";font:700 .72rem var(--sans);color:var(--ink-2);display:block}
+.fourup{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+.fourup>div{background:var(--paper-2);border:1.5px solid var(--forest);border-radius:10px;padding:12px 14px;font:.88rem/1.4 var(--sans)}
+.fourup h4{font:700 1rem var(--sans);margin-bottom:6px}
+.fourup .kv{font:700 1.15rem var(--mono);color:var(--deep)}
+.fourup .arrow{font:700 .84rem var(--sans);margin-top:6px}
+.choice{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.choice button{font:700 .92rem var(--sans);padding:9px 16px;border-radius:8px;border:1.5px solid var(--forest);background:var(--paper-2);color:var(--forest);cursor:pointer}
+.choice button:hover{background:var(--mint)}
+.choice button[aria-pressed="true"]{background:var(--forest);color:var(--paper)}
+.promptbox{max-width:var(--prose);margin:16px 0;border:1.5px solid var(--forest);border-radius:10px;background:var(--paper-2);overflow:hidden}
+.promptbox .ph{display:flex;justify-content:space-between;align-items:center;background:var(--sand);padding:8px 14px;font:700 .88rem var(--sans);color:var(--deep)}
+.promptbox pre{margin:0;padding:14px 16px;white-space:pre-wrap;font:.9rem/1.55 var(--sans);background:transparent}
+.tasks{max-width:var(--prose);margin:14px 0;padding-left:1.3em}
+.tasks li{margin:6px 0}
+.keepin{max-width:var(--prose);margin:22px 0;border:1.5px solid var(--amber);background:#D2D6DB;border-radius:10px;padding:14px 18px}
+.keepin ul{margin:6px 0 0;padding-left:1.2em;font:.95rem/1.5 var(--sans)}
+.keepin strong.t{font:700 .95rem var(--sans);color:var(--amber)}
+.behav{max-width:var(--wide);display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:22px 0;padding:0;list-style:none}
+.behav li{border:1.5px solid var(--forest);border-radius:12px;background:var(--paper-2);padding:14px 16px;font:.95rem/1.45 var(--sans)}
+.behav li b{display:block;font:700 1rem var(--serif);color:var(--deep);margin-bottom:4px}
+.takeaways{max-width:var(--prose);counter-reset:k;padding:0;list-style:none;margin:16px 0}
+.takeaways li{counter-increment:k;display:grid;grid-template-columns:2.2rem 1fr;padding:11px 0;border-top:1px solid var(--sand-2)}
+.takeaways li::before{content:counter(k);font:700 1.2rem var(--serif);color:var(--moss)}
+.two3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;max-width:var(--wide);margin:22px 0}
+.two3>div{border:1.5px solid var(--forest);border-radius:12px;background:var(--paper-2);padding:16px}
+.two3 h4{font:700 1.05rem var(--sans);margin-bottom:6px;color:var(--deep)}
+.two3 .mark{font:700 .8rem var(--sans);display:inline-block;padding:2px 10px;border-radius:999px;margin-bottom:8px;border:1.5px solid var(--forest);background:var(--mint)}
+.classify{display:grid;gap:12px;max-width:var(--wide)}
+.classify .row{display:grid;grid-template-columns:1fr auto;gap:10px 18px;align-items:center;background:var(--paper-2);border:1px solid var(--sand-2);border-radius:10px;padding:12px 16px}
+.classify .row .fbk{grid-column:1/-1;font:.9rem var(--sans);color:var(--ink-2);min-height:0}
+.classify q{font:600 1.02rem var(--mono);quotes:none}
+.hero .strip-wrap .chips .chip{background:transparent;color:var(--paper);border-color:var(--sage)}
+.hero .strip-wrap .chips .chip[aria-pressed="true"]{background:var(--paper);color:var(--deep)}
+.scale3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;font:.84rem var(--sans)}
+.scale3>div{background:var(--paper-2);border:1px solid var(--sand-2);border-radius:8px;padding:8px 12px}
+.scale3 b{font-family:var(--mono)}
+@media (max-width:900px){.fourup{grid-template-columns:1fr 1fr}.two3{grid-template-columns:1fr}.emo{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:600px){.fourup{grid-template-columns:1fr}.cue .r{grid-template-columns:1fr 70px}.cue .r .tr{grid-column:1/-1;order:3}.dv .r,.dv .axis{grid-template-columns:84px 1fr 34px}.classify .row{grid-template-columns:1fr}.scale3{grid-template-columns:1fr}.bar.click{grid-template-columns:84px 1fr 80px}.dm tbody th{min-width:150px}}
+
+/* ---------- session 4 additions ---------- */
+:root{--t0:#A3161F;--t1:#2F343B;--t2:#B8BDC4;--t3:#F2DADB}
+.t0{background:var(--t0);color:#fff}
+.t1{background:repeating-linear-gradient(135deg,#2F343B 0 6px,#454B54 6px 12px);color:#fff}
+.t2{background:var(--t2);color:var(--ink)}
+.t3{background:var(--t3);color:var(--deep);box-shadow:inset 0 0 0 1.5px var(--forest)}
+.tpill{display:inline-block;font:700 .74rem var(--mono);padding:1px 8px;border-radius:999px;margin-right:4px}
+.thl{border-radius:3px;padding:0 3px;font-weight:700}
+.thl.sound{background:var(--mint);color:var(--deep);border-bottom:3px solid var(--forest)}
+.thl.tuning{background:var(--amber);color:var(--paper);border-bottom:3px solid var(--ink)}
+.thl.price{background:var(--sand);color:var(--ink);border-bottom:3px double var(--ink)}
+.revs{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin:16px 0}
+.revs blockquote{margin:0;background:var(--paper-2);border:1px solid var(--sand-2);border-left:5px solid var(--forest);border-radius:0 10px 10px 0;padding:14px 18px;font:1.12rem/1.65 var(--serif)}
+.revs blockquote small{display:block;font:700 .76rem var(--sans);color:var(--ink-2);margin-bottom:6px}
+.hero .revs blockquote{background:rgba(255,255,255,.08);border-color:var(--paper);color:var(--paper)}
+.hero .revs blockquote small{color:var(--sage)}
+.hero .thl.sound{background:var(--paper);color:var(--deep);border-bottom-color:#B3202A}
+.hero .thl.tuning{background:#1B1E23;color:var(--paper);border-bottom-color:var(--sage)}
+.hero .thl.price{background:transparent;color:var(--paper);border-bottom-color:var(--sage)}
+.hero .chip.th{border-color:var(--sage);color:var(--paper);background:transparent}
+.hero .chip.th[aria-pressed="true"]{background:var(--paper);color:var(--deep)}
+.kv2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.kv2>div{background:var(--paper-2);border:1px solid var(--sand-2);border-radius:8px;padding:10px 14px;font:.82rem var(--sans);color:var(--ink-2)}
+.kv2 b{display:block;font:700 1.25rem var(--mono);color:var(--deep)}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:12px 0}
+.hist{display:flex;align-items:flex-end;gap:6px;height:170px;border-bottom:2px solid var(--ink);padding:0 4px;margin-top:8px}
+.hist button,.hist div.b{all:unset;box-sizing:border-box;flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font:700 .78rem var(--mono);gap:3px}
+.hist button{cursor:pointer}
+.hist i{display:block;width:100%;background:var(--forest);border-radius:3px 3px 0 0;min-height:2px}
+.hist button:hover i{background:var(--moss)}
+.hist button[aria-pressed="true"] i{background:var(--ink)}
+.hist button:focus-visible{outline:3px solid var(--moss)}
+.hlab{display:flex;gap:6px;padding:4px 4px 0;font:.74rem var(--sans);color:var(--ink-2)}
+.hlab span{flex:1;text-align:center}
+.rtab{width:100%;border-collapse:collapse;font:.86rem var(--sans);background:var(--paper-2)}
+.rtab th,.rtab td{border:1px solid var(--sand-2);padding:6px 10px;text-align:left;vertical-align:top}
+.rtab th{background:var(--sand);color:var(--deep)}
+.rtab td.m{font-family:var(--mono);white-space:nowrap}
+.scrollbox{max-height:420px;overflow:auto;border:1px solid var(--sand-2);border-radius:8px}
+.pipe{display:grid;gap:8px;margin-top:14px}
+.pipe .st{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start;background:var(--paper-2);border:1px solid var(--sand-2);border-radius:8px;padding:10px 14px}
+.pipe .st .no{font:700 1.2rem var(--serif);color:var(--moss)}
+.pipe .st b{display:block;font:700 .9rem var(--sans);margin-bottom:3px}
+.pipe .st .v{font:.92rem/1.7 var(--mono);word-break:break-word}
+.pipe .st .v s{background:var(--sand);color:#5A6068;padding:0 4px;border-radius:3px;text-decoration-thickness:2px}
+.pipe .st .v em{font-style:normal;background:var(--mint);border-bottom:2px solid var(--forest);padding:0 4px;border-radius:3px}
+.kwic{display:grid;gap:6px;margin-top:12px}
+.kwic .r{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:baseline;background:var(--paper-2);border:1px solid var(--sand-2);border-radius:6px;padding:7px 12px;font:.9rem var(--mono)}
+.kwic .l{text-align:right;color:var(--ink-2)}.kwic .c{font-weight:800;color:var(--forest);background:var(--mint);padding:0 6px;border-radius:3px}
+.kwic .r small{grid-column:1/-1;font:600 .74rem var(--sans);color:var(--ink-2)}
+.postok{display:flex;flex-wrap:wrap;gap:12px 6px;margin-top:12px}
+.postok .acol .lbl{font:700 .7rem var(--mono);color:var(--ink-2)}
+.tile.kept{background:var(--forest);color:var(--paper);border-color:var(--forest)}
+.tile.drop{background:transparent;color:#5A6068;border-style:dashed;text-decoration:line-through}
+.stk{display:flex;height:30px;border-radius:6px;overflow:hidden;border:1.5px solid var(--ink-2);font:700 .74rem var(--mono)}
+.stk>div{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;min-width:0}
+.dtab{width:100%;border-collapse:collapse;font:.84rem var(--sans)}
+.dtab td{padding:5px 8px;border-bottom:1px solid var(--sand-2);vertical-align:middle}
+.dtab td.id{font:700 .8rem var(--mono);width:34px}
+.dtab td.tk{width:32%;color:var(--ink-2);font:.8rem var(--mono)}
+.dtab tr.sel td{background:var(--mint)}
+.dtab button{all:unset;cursor:pointer;display:block;width:100%}
+.dtab button:focus-visible{outline:3px solid var(--moss)}
+.tkey{display:flex;flex-wrap:wrap;gap:6px 14px;font:.82rem var(--sans);margin:10px 0 0}
+.map{width:100%;max-width:420px;height:auto;display:block}
+.map .bub{cursor:pointer}
+.map .bub circle{stroke:var(--ink);stroke-width:2}
+.map .bub text{font:700 13px var(--mono);text-anchor:middle;pointer-events:none}
+.map .bub.sel circle{stroke-width:5}
+.map .ax{stroke:var(--sand-2);stroke-width:1}
+.exgrid{display:grid;grid-template-columns:minmax(260px,420px) 1fr;gap:24px;align-items:start}
+.sliders{display:grid;gap:10px;margin:12px 0}
+.sliders label{display:grid;grid-template-columns:90px 1fr 56px;gap:10px;align-items:center;font:700 .86rem var(--sans)}
+.sliders input[type=range]{width:100%;accent-color:var(--forest)}
+.sliders output{font:700 .86rem var(--mono);text-align:right}
+.dirdocs{display:grid;gap:8px;margin-top:12px}
+.drawn{display:flex;flex-wrap:wrap;gap:8px 6px;margin-top:12px}
+.drawn .acol .lbl{font:700 .7rem var(--mono);color:var(--ink-2)}
+.wflow{counter-reset:w;display:grid;gap:10px;margin:18px 0;padding:0;list-style:none;max-width:var(--wide)}
+.wflow li{counter-increment:w;display:grid;grid-template-columns:2.4rem 1fr;gap:10px;background:var(--paper-2);border:1px solid var(--sand-2);border-left:5px solid var(--forest);border-radius:0 10px 10px 0;padding:10px 16px;font:.98rem/1.45 var(--sans)}
+.wflow li::before{content:counter(w);font:700 1.5rem var(--serif);color:var(--moss)}
+.wflow li a{color:var(--deep);font-weight:700}
+.tinyhint{font:.8rem var(--sans);color:var(--ink-2)}
+.mixbar{max-width:560px;margin:14px 0}
+@media (max-width:900px){.cols2,.exgrid{grid-template-columns:1fr}.dtab td.tk{display:none}.kwic .r{grid-template-columns:1fr}.kwic .l{text-align:left}}
+@media (max-width:600px){.sliders label{grid-template-columns:70px 1fr 48px}.pipe .st{grid-template-columns:26px 1fr}}
+.op{border-radius:3px;padding:0 3px;font-weight:700}
+.op.p{background:var(--mint);color:var(--deep);border-bottom:3px solid var(--forest)}
+.op.p::before{content:"\25B2 ";font-size:.7em}
+.op.n{background:var(--amber);color:var(--paper);border-bottom:3px solid var(--ink)}
+.op.n::before{content:"\25BC ";font-size:.7em}
+.verd{max-width:var(--prose);margin:10px 0 0;font:.95rem/1.5 var(--sans)}
+.hero .strip-note{color:var(--sage)}
+select{max-width:100%;font:.92rem var(--sans);padding:8px 10px;border:1.5px solid var(--forest);border-radius:8px;background:var(--paper-2);color:var(--ink)}
+@media (max-width:600px){.bars .bar[style*="190px"]{grid-template-columns:70px 1fr 110px!important}}
+
+/* ---------- session 5 additions ---------- */
+.eq{max-width:var(--prose);margin:18px 0;padding:14px 20px;background:var(--paper-2);border:1px solid var(--sand-2);border-left:5px solid var(--forest);border-radius:0 8px 8px 0;font:italic 1.18rem/1.5 var(--serif);overflow-x:auto;white-space:nowrap}
+.eq .u{font-style:normal}
+.eq sub,.eq sup{font-size:.7em;line-height:0}
+.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 .2em}
+.fr>span:first-child{border-bottom:1.5px solid var(--ink);padding:0 .3em}
+.fr>span:last-child{padding:0 .3em}
+.eqs{max-width:var(--prose);font:.95rem/1.5 var(--sans);color:var(--ink-2);margin:-8px 0 18px}
+.eqs b{color:var(--deep)}
+.plot{display:block;width:100%;height:auto;background:var(--paper-2);border:1px solid var(--sand-2);border-radius:10px}
+.plot text{font:12px var(--sans);fill:var(--ink-2)}
+.plot .lbl{font:700 13px var(--sans);fill:var(--ink)}
+.plot .gr{stroke:var(--sand);stroke-width:1}
+.plot .ax{stroke:var(--sand-2);stroke-width:1.5}
+.plot .pt{cursor:pointer}
+.plot .pt:focus-visible{outline:none}
+.plot .pt:focus-visible .ring{stroke:var(--moss);stroke-width:3}
+.plot .ring{fill:none;stroke:transparent}
+.split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px;align-items:start}
+@media (max-width:820px){.split{grid-template-columns:1fr}.cmp,.two3{grid-template-columns:1fr}}
+.mx{border-collapse:collapse;font:.9rem var(--sans);margin:6px 0}
+.mx th,.mx td{border:1px solid var(--sand-2);padding:6px 10px;text-align:center;min-width:44px}
+.mx thead th{background:var(--forest);color:var(--paper)}
+.mx tbody th{background:var(--mint);color:var(--deep);text-align:left}
+.mx td.h0{color:var(--ink-2)}
+.mx td.h1{background:#E9C6C8}.mx td.h2{background:#D98E93;color:#1B1E23;font-weight:700}
+.mx td.sel{outline:3px solid var(--deep);outline-offset:-3px}
+.mx td.v{font-family:var(--mono)}
+.mx td.self{background:var(--sand);color:var(--ink-2)}
+.mx.sim td.hi{background:var(--forest);color:var(--paper);font-weight:700}
+.mx.sim td.mid{background:#E9C6C8}
+.sl{display:grid;grid-template-columns:230px 1fr 64px;gap:8px 12px;align-items:center;font:.9rem var(--sans);margin:6px 0}
+.sl label{font-weight:600;color:var(--deep)}
+.sl output{font-family:var(--mono);text-align:right}
+.sl input[type=range]{width:100%;accent-color:var(--forest)}
+@media (max-width:560px){.sl{grid-template-columns:1fr 56px}.sl label{grid-column:1/-1}}
+.calc{margin-top:14px;border:1.5px solid var(--forest);border-radius:8px;background:var(--paper-2);font:.92rem/1.5 var(--sans)}
+.calc div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:8px 14px;border-top:1px solid var(--sand-2)}
+.calc div:first-child{border-top:0}
+.calc span{color:var(--ink-2)}
+.calc b{font-family:var(--mono);color:var(--deep);text-align:right}
+.calc .res2{background:var(--forest);color:var(--paper)}
+.calc .res2 span,.calc .res2 b{color:var(--paper)}
+.shift{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:12px;font:.92rem var(--sans)}
+.shift b{font-family:var(--mono)}
+.tree{display:block;width:100%;max-width:560px;height:auto;margin:0 auto}
+.tree text{font:13px var(--sans);fill:var(--ink)}
+.tree .nd{fill:var(--paper-2);stroke:var(--ink-2);stroke-width:1.5}
+.tree .lf{fill:var(--sand);stroke:var(--ink-2);stroke-width:1.5}
+.tree .path{stroke:var(--forest);stroke-width:4}
+.tree .edge{stroke:var(--sand-2);stroke-width:2.5}
+.tree .hit rect{fill:var(--forest);stroke:var(--deep);stroke-width:2}
+.tree .hit text{fill:var(--paper);font-weight:700}
+.tree .pl{font:700 12px var(--mono);fill:var(--deep)}
+.scale{display:grid;gap:10px;margin-top:10px}
+.scale .r{display:grid;grid-template-columns:150px 1fr 120px;gap:10px;align-items:center;font:.9rem var(--sans)}
+.scale .r b{color:var(--deep)}
+.scale .tr{background:var(--sand);height:20px;border-radius:4px;overflow:hidden;position:relative}
+.scale .tr i{display:block;height:100%;min-width:3px;background:var(--forest)}
+.scale .r:nth-child(2) .tr i{background:var(--amber)}
+.scale .r:nth-child(3) .tr i{background:repeating-linear-gradient(45deg,var(--moss) 0 6px,#E9C6C8 6px 12px)}
+.scale .n{font-family:var(--mono);text-align:right}
+@media (max-width:560px){.scale .r{grid-template-columns:1fr 100px}.scale .r b{grid-column:1/-1}}
+.win{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.win button.tile{cursor:pointer}
+.win .tile.cen{background:var(--deep);color:var(--paper);border-color:var(--deep);box-shadow:0 2px 0 var(--ink)}
+.win .tile.ctx{background:var(--mint);border-color:var(--forest);border-width:2px}
+.win .tile.out{opacity:.6}
+.pairs{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.pairs .pr{font:.9rem var(--mono);background:var(--paper-2);border:1px solid var(--forest);border-radius:4px;padding:3px 9px}
+.pairs .pr i{font-style:normal;color:var(--forest);font-weight:700}
+.dir2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+@media (max-width:700px){.dir2{grid-template-columns:1fr}}
+.dir2>div{border:1.5px solid var(--forest);border-radius:10px;background:var(--paper-2);padding:12px 14px}
+.dir2 h4{font:700 .95rem var(--sans);margin-bottom:6px;color:var(--deep)}
+.kpi{display:flex;flex-wrap:wrap;gap:10px 26px;margin:12px 0 0;font:.92rem var(--sans)}
+.kpi b{font:700 1.5rem var(--serif);color:var(--deep);display:block;line-height:1.1}
+.kpi small{color:var(--ink-2)}
+.rk{display:grid;gap:8px;margin-top:10px}
+.rk .r{display:grid;grid-template-columns:90px 1fr 70px;gap:10px;align-items:center;font:.9rem var(--sans)}
+.rk .r .tr{background:var(--sand);height:18px;border-radius:3px;overflow:hidden}
+.rk .r .tr i{display:block;height:100%;background:var(--forest)}
+.rk .r.neg .tr i{background:repeating-linear-gradient(45deg,var(--amber) 0 5px,var(--sand-2) 5px 10px)}
+.rk .r b{font-family:var(--mono);font-weight:700}
+.rk .r .nm{font-weight:700;color:var(--deep)}
+.rk .r .nm small{display:block;font:.72rem var(--sans);color:var(--ink-2);font-weight:400}
+.pt5 td.sim{font-family:var(--mono);font-weight:700;white-space:nowrap}
+.pt5 .sb{display:block;height:6px;background:var(--forest);border-radius:3px;margin-top:3px}
+.ptabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.ptabs button{font:700 .86rem var(--sans);padding:8px 12px;border:1.5px solid var(--forest);background:var(--paper-2);color:var(--forest);border-radius:6px;cursor:pointer;text-align:left}
+.ptabs button[aria-selected="true"]{background:var(--forest);color:var(--paper)}
+.ppane{border:1px solid var(--sand-2);border-radius:10px;background:var(--paper-2);padding:16px 18px}
+.ppane h3{font-size:1.2rem;margin-bottom:6px}
+.legend2{display:flex;flex-wrap:wrap;gap:6px 18px;font:.84rem var(--sans);color:var(--ink-2);margin:8px 0}
+select{max-width:100%}
+.hero-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:900px}
+@media (max-width:700px){.hero-grid{grid-template-columns:1fr}}
+.hero input[type=text]{width:100%;font:1rem/1.4 var(--mono);padding:10px 12px;border:1.5px solid var(--sage);border-radius:6px;background:#2B0A0E;color:#fff}
+.hero input[type=text]:focus-visible{outline:3px solid #fff}
+.split>*,.dir2>*{min-width:0}.lab .body{min-width:0}
+.hero .tile.keep{background:#F2DADB;color:#1B1E23}
+.hero .tile.warn{background:#fff;color:#A3161F;border-color:#fff;font-weight:700}
+.hero .kpi small{color:#D5D8DC}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="hero" id="top">
+  <div class="hero-in">
+    <h1>Natural Language Processing 10 post read</h1>
+    <p class="sub">Lost in translation no more: seq2seq and neural machine translation with attention</p>
+    <p class="lead">Translation is not word-for-word replacement. Pick a pair from the lesson&rsquo;s practice corpus and compare the token counts on each side.</p>
+    <div class="strip-wrap"><div id="heroLab"></div></div>
+  </div>
+</header>
+
+<div class="mtoc"><details><summary>Contents</summary><ol id="mtocList"></ol></details></div>
+
+<div class="shell">
+<nav class="rail" aria-label="Sections">
+  <h2>Contents</h2>
+  <ol id="railList"></ol>
+  <div class="prog" aria-hidden="true"><i id="progBar"></i></div>
+</nav>
+
+<main id="main">
+
+<section class="s pre-s" id="intro" aria-label="Overview and learning objectives">
+  <div class="prose">
+    <h2 style="font-size:1.7rem;margin-bottom:10px">What you will be able to do</h2>
+    <p>Maya is building a multilingual voice assistant for travellers. A user asks in English, and the assistant must respond naturally in French. The team first tries hand-written rules, then phrase statistics, and finally a neural encoder&ndash;decoder. The first neural model struggles with long sentences, and attention gives the decoder a way to revisit the source sentence while translating.</p>
+    <p>Session 9 introduced attention, Query/Key/Value, alignment scores, softmax weights, context vectors and attention visualisation. This session applies those ideas to translation. All implementation is in PyTorch.</p>
+  </div>
+  <ol class="outcomes">
+    <li>Explain the progression from rule-based to statistical to neural machine translation.</li>
+    <li>Draw a seq2seq encoder&ndash;decoder.</li>
+    <li>Explain teacher forcing and autoregressive decoding.</li>
+    <li>Describe the fixed-context information bottleneck.</li>
+    <li>Explain how attention uses all encoder hidden states to build a new context at every decoder step.</li>
+    <li>Read a translation attention matrix cautiously, and name what an RNN-based attention model still lacks.</li>
+  </ol>
+  <div class="call warn"><strong class="t">About the data and the outputs</strong><p>The code uses a tiny hand-written English&ndash;French corpus of 30 pairs, so it runs offline and quickly. It is a mechanism demonstration, not a production English&ndash;French system, not an official Amazon Alexa dataset and not a benchmark. The training log and translations on this page are the outputs printed by the lesson.</p></div>
+</section>
+
+<!-- 1 -->
+<section class="s" id="s1" data-title="Business case: the voice assistant">
+  <div class="s-head"><span class="n">1</span><h2>Maya&rsquo;s business case: the voice assistant at the airport</h2><p>Why translation is not dictionary lookup.</p></div>
+  <div class="prose">
+    <p>Imagine Maya is responsible for the language experience of a voice assistant used by international travellers. A traveller says &ldquo;I need a taxi to the railway station.&rdquo; The assistant understands the English request, but the destination response must be fluent French. The challenge is not replacing each English word with a French word: word order, grammar, gender, tense and context all matter. If we translate word by word, we may produce a sentence that contains French vocabulary but does not sound like French. The task is to map one sequence of tokens to another sequence.</p>
+  </div>
+  <div class="two3" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+    <div><span class="mark">Machine translation</span><p>Automatically converting text or speech content from a source language into a target language while preserving meaning.</p></div>
+    <div><span class="mark">Source sequence</span><p>The input sentence, for example English.</p></div>
+    <div><span class="mark">Target sequence</span><p>The generated translation, for example French.</p></div>
+    <div><span class="mark">Seq2Seq</span><p>Sequence-to-sequence learning: a model maps an input sequence of possibly one length to an output sequence of a different length.</p></div>
+  </div>
+  <div class="prose">
+    <p>The class scenario is English-to-French translation for a voice assistant such as Amazon Alexa. A voice assistant needs to interpret a user&rsquo;s utterance and produce a useful response in another language. In a real voice pipeline, speech recognition and speech synthesis may surround the text translation component; this session focuses on the text-to-text translation core.</p>
+    <p><strong>Where MT is used:</strong> travel and customer-support conversations; product pages, help-centre articles and localisation; multilingual search and cross-language information access; live communication and accessibility tools.</p>
+    <p><strong>Types of translation:</strong> in human translation a person translates with linguistic and cultural judgement; in machine translation a computer system generates the translation. Within MT, the historical progression runs from rule-based to statistical to neural MT.</p>
+  </div>
+  <figure class="fig"><img src="https://d2beiqkhq929f0.cloudfront.net/public_assets/assets/000/255/369/original/01_Neural_Machine_Translation_Overview.png?1795611334" alt="Overview of neural machine translation" loading="lazy" onerror="this.closest('figure').remove()"></figure>
+  <div class="acc">
+    <details><summary>Why is machine translation not simply dictionary lookup?</summary><div class="ans"><p>Translation must preserve meaning across different grammatical systems. The same word can have multiple meanings, word order can change, and a target sentence may require words or grammatical markers that are not direct one-to-one replacements. A translation model must use context and generate a target sequence, not just substitute isolated words.</p></div></details>
+    <details><summary>What does Seq2Seq mean?</summary><div class="ans"><p>It means learning a mapping from an input sequence to an output sequence, where input and output lengths may differ.</p></div></details>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="s" id="s2" data-title="RBMT, SMT and NMT">
+  <div class="s-head"><span class="n">2</span><h2>Three generations: RBMT, SMT and NMT</h2><p>From a librarian, to a detective, to a learned translator.</p></div>
+  <div class="prose">
+    <p>Maya&rsquo;s first prototype is a librarian robot that owns bilingual dictionaries and a thick book of grammar rules. It is precise when the rule is known, but every exception requires more manual work. Next she replaces the librarian with a detective who looks for patterns in previously translated sentence pairs. Her third translator is a neural system, which, instead of storing many independent phrase decisions, learns distributed representations and a model that maps the whole source sequence to a target sequence.</p>
+  </div>
+  <div class="lab" id="mtLab"></div>
+  <figure class="fig"><img src="https://d2beiqkhq929f0.cloudfront.net/public_assets/assets/000/255/374/original/03_Machine_Translation_Evolution_RBMT_SMT_NMT.png?1795611678" alt="Evolution of machine translation from RBMT to SMT to NMT" loading="lazy" onerror="this.closest('figure').remove()"></figure>
+  <div class="call"><strong class="t">An important distinction</strong><p>NMT does not mean that every older idea disappears. Parallel corpora are still useful training data; the difference is how the system represents and learns translation. For example, a dictionary may know that &ldquo;bank&rdquo; can refer to a financial institution or a river edge, but without enough context a dictionary entry alone cannot select the intended meaning.</p></div>
+  <figure class="fig"><img src="https://d2beiqkhq929f0.cloudfront.net/public_assets/assets/000/255/376/original/RBMT_Explained__Rules__Books__Translation.png?1795612016" alt="Rule-based machine translation explained" loading="lazy" onerror="this.closest('figure').remove()"></figure>
+  <h3 style="max-width:var(--prose);font-size:1.3rem;margin:1.6em 0 .5em">AI activity: compare translation approaches</h3>
+  <div class="prose"><p>Give an AI assistant this prompt, then critique the result rather than accepting it blindly. Check that RBMT is described as rule-driven, that SMT mentions bilingual or parallel corpora, phrase tables and language models, and that NMT mentions neural encoder&ndash;decoder learning. Challenge absolute claims: quality depends on language pair, domain, data, evaluation and constraints.</p></div>
+  <div class="promptbox"><div class="ph"><span>Prompt 1</span><button class="btn ghost" type="button" data-copy="p1">Copy prompt</button></div><pre id="p1">You are reviewing a translation system for a travel assistant. Compare RBMT, phrase-based SMT and NMT for translating short English travel requests into French. For each approach, give one strength, one failure mode and one situation where it may still be useful. Do not claim that one approach is always best.</pre></div>
+</section>
+
+<!-- 3 -->
+<section class="s" id="s3" data-title="Encoder–decoder architecture">
+  <div class="s-head"><span class="n">3</span><h2>Encoder&ndash;decoder architecture: two robots pass a message</h2><p>One reads the source; the other writes the target.</p></div>
+  <div class="prose"><p>Maya&rsquo;s NMT system has two characters. The <strong>encoder</strong> reads the source sentence and builds representations; the <strong>decoder</strong> uses those representations to generate the target sentence.</p></div>
+
+  <h3 id="s31" style="max-width:var(--prose);font-size:1.4rem;margin:1.8em 0 .5em">Tokenisation, vocabulary and embeddings</h3>
+  <div class="prose">
+    <p>Before the network can process text, the source and target sentences are tokenised into words or subword units, source and target vocabularies are built (or subword vocabularies in practical systems), each token gets an integer ID, special tokens such as <code>&lt;pad&gt;</code>, <code>&lt;unk&gt;</code>, <code>&lt;bos&gt;</code> and <code>&lt;eos&gt;</code> are reserved, and IDs become dense <strong>word embeddings</strong>. Two vocabularies are used because English and French have different token inventories: a source token ID and a target token ID refer to different vocabulary spaces.</p>
+  </div>
+  <div class="lab" id="vocabLab"></div>
+
+  <h3 id="s32" style="max-width:var(--prose);font-size:1.4rem;margin:1.8em 0 .5em">The encoder</h3>
+  <div class="prose">
+    <p>For a source sequence <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub>, &hellip;, <i>x</i><sub><i>T</i></sub>, an RNN-based encoder reads one token at a time:</p>
+  </div>
+  <div class="eq" role="math" aria-label="h t equals f of x t and h t minus 1"><i>h</i><sub><i>t</i></sub> = <i>f</i>(<i>x</i><sub><i>t</i></sub>, <i>h</i><sub><i>t</i>&minus;1</sub>)</div>
+  <p class="eqs">Here <i>x</i><sub><i>t</i></sub> is the current token representation, <i>h</i><sub><i>t</i>&minus;1</sub> is the previous hidden state and <i>h</i><sub><i>t</i></sub> is the updated hidden state. An RNN updates a hidden state at each step, an LSTM uses gates and a cell state to help preserve longer-term information, and a GRU uses update and reset gates with a more compact design. The encoder may return all hidden states (<i>h</i><sub>1</sub>, &hellip;, <i>h</i><sub><i>T</i></sub>) along with a final hidden or cell state. In the original fixed-context design, the final encoder state is used as a summary of the input.</p>
+
+  <h3 id="s33" style="max-width:var(--prose);font-size:1.4rem;margin:1.8em 0 .5em">The context vector</h3>
+  <div class="prose">
+    <p>The <strong>context vector</strong> is the information passed from encoder to decoder. In a basic fixed-vector model it is derived from the final encoder state (or the final hidden and cell states for an LSTM), in the hope that it carries everything the decoder needs. The problem is that one fixed-size representation must compress a sentence of arbitrary length, which becomes the information bottleneck examined next.</p>
+  </div>
+
+  <h3 id="s34" style="max-width:var(--prose);font-size:1.4rem;margin:1.8em 0 .5em">The decoder and autoregressive generation</h3>
+  <div class="prose">
+    <p>The decoder is another recurrent network. It starts from the encoder&rsquo;s final state and a start-of-sequence token <code>&lt;bos&gt;</code>. At each target step it reads the previous target token (during training, often the gold previous token), updates its hidden state, computes a probability distribution over the target vocabulary, selects or samples the next token and feeds it into the next step, stopping when <code>&lt;eos&gt;</code> is generated or a maximum length is reached. This is <strong>autoregressive decoding</strong>: each next token depends on previously generated target tokens.</p>
+    <p><strong>Teacher forcing.</strong> During training, teacher forcing feeds the correct previous target token to the decoder rather than its own previous prediction. It can make training easier and faster to converge, but inference must use generated predictions. This difference is called <em>exposure bias</em> and can cause errors to compound at inference time.</p>
+  </div>
+  <div class="lab" id="tfLab"></div>
+  <figure class="fig"><img src="https://d2beiqkhq929f0.cloudfront.net/public_assets/assets/000/255/372/original/02_Seq2Seq_Encoder_Decoder_and_Attention.png?1795611484" alt="Seq2seq encoder, decoder and attention" loading="lazy" onerror="this.closest('figure').remove()"></figure>
+  <div class="lab" id="flowLab"></div>
+  <div class="acc">
+    <details><summary>Why can the target sentence contain a different number of tokens?</summary><div class="ans"><p>The source and target languages organise meaning differently. Seq2Seq does not require a one-to-one token alignment or equal sequence lengths.</p></div></details>
+    <details><summary>Explain the flow of information in an RNN-based Seq2Seq model.</summary><div class="ans"><p>The source tokens are embedded and read sequentially by the encoder, whose hidden state is updated at each time step. In a basic fixed-context model, the final encoder state is passed to the decoder. The decoder starts with a beginning-of-sequence token and predicts target tokens autoregressively until it emits an end-of-sequence token.</p></div></details>
+    <details><summary>What is teacher forcing?</summary><div class="ans"><p>During training, the decoder receives the gold previous target token as input. At inference, it receives its own previous prediction.</p></div></details>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="s" id="s4" data-title="Why the first model struggles">
+  <div class="s-head"><span class="n">4</span><h2>Why the first Seq2Seq model struggles</h2><p>Short requests are fine; long ones overload one vector.</p></div>
+  <div class="prose">
+    <p>Maya tests the model on two requests. The short one is &ldquo;Turn left.&rdquo; The long one is &ldquo;After you leave the airport, continue past the museum, turn left at the second traffic light, and stop beside the railway station.&rdquo; The short sentence is manageable. The long sentence contains multiple entities, directions and relationships, and the fixed-context model must compress all of that into one vector.</p>
+  </div>
+  <div class="lab" id="botLab"></div>
+  <div class="two3" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+    <div><span class="mark">Information bottleneck</span><p>Every source time step contributes to the encoder&rsquo;s evolving state, but the decoder receives a single fixed-size summary. As the source gets longer, important details may be diluted or forgotten, and the decoder cannot directly revisit a specific encoder time step.</p></div>
+    <div><span class="mark">Vanishing gradients</span><p>Information and gradients pass through many time steps. During backpropagation through time, gradients can become very small (vanish) or very large (explode). LSTMs and GRUs mitigate some difficulties with gating, but do not make all long-range dependencies disappear.</p></div>
+    <div><span class="mark">Lack of parallelisation</span><p>A classic RNN encoder processes source tokens sequentially because the hidden state at step <i>t</i> depends on step <i>t</i>&minus;1, and the decoder generates tokens one at a time. This limits parallel computation across time steps compared with architectures that process positions in parallel.</p></div>
+  </div>
+  <div class="call"><strong class="t">Two different limitations</strong><p>The fixed-context bottleneck is about compressing the source into one vector. Sequential computation is about the dependency between recurrent time steps. They are related limitations, but they are not the same problem. As an analogy, imagine reading a two-page instruction sheet and being allowed to carry only one sticky note into the exam: the note may preserve the main idea but lose the street name or the second turn.</p></div>
+  <div class="quiz" data-quiz="q1"></div>
+  <h3 style="max-width:var(--prose);font-size:1.3rem;margin:1.6em 0 .5em">AI activity: diagnose a long-sentence translation failure</h3>
+  <div class="prose"><p>A good answer mentions that one vector compresses the complete source, and that the decoder cannot directly revisit each encoder state in the basic model. It explains that attention provides a weighted context from all encoder hidden states at each decoding step. It does not claim that attention automatically removes recurrent sequential computation or all vanishing-gradient issues.</p></div>
+  <div class="promptbox"><div class="ph"><span>Prompt 2</span><button class="btn ghost" type="button" data-copy="p2">Copy prompt</button></div><pre id="p2">A basic RNN encoder–decoder translates short English instructions reasonably well but often drops a location or a second action in long instructions. Explain two architectural reasons this can happen. Separate the fixed-context bottleneck from the sequential-computation limitation. Suggest how attention addresses the first issue, and name one limitation it does not fully solve.</pre></div>
+</section>
+
+<!-- 5 -->
+<section class="s" id="s5" data-title="Attention in NMT">
+  <div class="s-head"><span class="n">5</span><h2>Attention in NMT: the decoder can look back</h2><p>The same core idea as Session 9, solving a different problem.</p></div>
+  <div class="prose">
+    <p>Session 9 showed that attention computes alignment scores, applies softmax to obtain weights, and forms a context vector as a weighted sum of value vectors, and used it to explain which words influenced aspect-level sentiment. The same core idea now solves translation.</p>
+    <p><strong>From one fixed vector to a dynamic context.</strong> Without attention, the encoder produces hidden states (<i>h</i><sub>1</sub>, &hellip;, <i>h</i><sub><i>T</i></sub>), the final state is used as one fixed source summary, and the decoder has no direct, step-specific access to all source positions. With attention, all encoder hidden states are kept. At each decoder step <i>t</i>, the decoder&rsquo;s current state <i>s</i><sub><i>t</i></sub> is compared with each encoder state <i>h</i><sub><i>i</i></sub>, alignment scores become attention weights, and a context vector is computed for this particular step. The decoder then uses the context vector and its state to predict the next target token. The context is <strong>dynamic</strong>: it can change for every generated target word.</p>
+  </div>
+  <div class="eq" role="math" aria-label="Energy: e t i equals score of s t and h i"><b>Score</b> &emsp; <i>e</i><sub><i>t</i>,<i>i</i></sub> = score(<i>s</i><sub><i>t</i></sub>, <i>h</i><sub><i>i</i></sub>)</div>
+  <div class="eq" role="math" aria-label="Weight: alpha t i equals exp of e t i over the sum over j from 1 to T of exp of e t j"><b>Normalise</b> &emsp; &alpha;<sub><i>t</i>,<i>i</i></sub> = <span class="fr"><span>exp(<i>e</i><sub><i>t</i>,<i>i</i></sub>)</span><span>&Sigma;<sub><i>j</i>=1</sub><sup><i>T</i></sup> exp(<i>e</i><sub><i>t</i>,<i>j</i></sub>)</span></span> &emsp; with &emsp; &Sigma;<sub><i>i</i>=1</sub><sup><i>T</i></sup> &alpha;<sub><i>t</i>,<i>i</i></sub> = 1</div>
+  <div class="eq" role="math" aria-label="Context: c t equals the sum over i from 1 to T of alpha t i times h i"><b>Context</b> &emsp; <i>c</i><sub><i>t</i></sub> = &Sigma;<sub><i>i</i>=1</sub><sup><i>T</i></sup> &alpha;<sub><i>t</i>,<i>i</i></sub> <i>h</i><sub><i>i</i></sub></div>
+  <p class="eqs"><i>s</i><sub><i>t</i></sub> is the decoder state at target step <i>t</i>, and <i>h</i><sub><i>i</i></sub> is the encoder state at source position <i>i</i>. The weights sum to one across source positions. The decoder uses <i>c</i><sub><i>t</i></sub>, its current state and (commonly) the previous target token to compute the next-token distribution.</p>
+  <div class="lab" id="attLab"></div>
+  <h3 style="max-width:var(--prose);font-size:1.3rem;margin:1.6em 0 .5em">Session 9 vocabulary, translated into NMT</h3>
+  <div class="tw"><table class="tbl"><thead><tr><th scope="col">Session 9 concept</th><th scope="col">Translation interpretation</th></tr></thead><tbody>
+    <tr><th scope="row">Query</th><td>Current decoder state (what the decoder needs now)</td></tr>
+    <tr><th scope="row">Keys</th><td>Encoder hidden states (what each source position represents)</td></tr>
+    <tr><th scope="row">Values</th><td>Encoder hidden states or their value projections</td></tr>
+    <tr><th scope="row">Energy / alignment</th><td>Compatibility between decoder state and a source position</td></tr>
+    <tr><th scope="row">Softmax weights</th><td>Relative attention paid to each source position</td></tr>
+    <tr><th scope="row">Context vector</th><td>Weighted source information for the current target step</td></tr></tbody></table></div>
+  <div class="call warn"><strong class="t">A conceptual mapping</strong><p>This is a conceptual mapping for encoder&ndash;decoder attention. Exact implementations vary in how they construct queries, keys and values.</p></div>
+  <h3 style="max-width:var(--prose);font-size:1.3rem;margin:1.6em 0 .5em">Why attention helps</h3>
+  <div class="prose"><p>Suppose the source is &ldquo;The blue suitcase is beside the door.&rdquo; When generating the French word corresponding to &ldquo;suitcase&rdquo;, the decoder can assign more weight to the source position representing &ldquo;suitcase&rdquo;. When generating the word corresponding to &ldquo;door&rdquo;, it can shift its weights toward &ldquo;door&rdquo;. Attention gives the decoder a way to retrieve relevant source information at each output step instead of relying entirely on one compressed vector.</p></div>
+  <div class="lab" id="shiftLab"></div>
+  <h3 style="max-width:var(--prose);font-size:1.3rem;margin:1.6em 0 .5em">RNN/LSTM with and without attention</h3>
+  <div class="tw"><table class="tbl"><thead><tr><th scope="col">Without attention</th><th scope="col">With attention</th></tr></thead><tbody>
+    <tr><td>One fixed source summary conditions the decoder</td><td>A new weighted context is computed at each target step</td></tr>
+    <tr><td>Source details may be lost in the bottleneck</td><td>Decoder can access all encoder states</td></tr>
+    <tr><td>No explicit source-position weighting</td><td>Alignment weights can be inspected</td></tr>
+    <tr><td>Simpler architecture</td><td>Additional scoring and weighted-sum computation</td></tr></tbody></table></div>
+  <div class="call warn"><strong class="t">What attention does not do</strong><p>Attention improves access to source information, but it does not automatically guarantee a correct translation, eliminate all long-range learning problems, or make a recurrent decoder parallel across target positions.</p></div>
+  <figure class="fig"><img src="https://d2beiqkhq929f0.cloudfront.net/public_assets/assets/000/255/375/original/04_Attention_in_NMT_Visual_Explanation.png?1795611788" alt="Visual explanation of attention in neural machine translation" loading="lazy" onerror="this.closest('figure').remove()"></figure>
+  <div class="acc">
+    <details><summary>Why is attention especially useful in an encoder&ndash;decoder translation model?</summary><div class="ans"><p>It allows the decoder to access all encoder hidden states and calculate a different weighted context at each output step. This reduces dependence on a single fixed-size source summary and helps preserve relevant source details during longer translations.</p></div></details>
+    <details><summary>Does attention remove autoregressive decoding?</summary><div class="ans"><p>No. In an RNN-based NMT model, the decoder still generates target tokens sequentially. Attention changes how source information is retrieved; it does not by itself remove the sequential dependency between target steps.</p></div></details>
+  </div>
+  <div class="quiz" data-quiz="q2"></div>
+  <h3 style="max-width:var(--prose);font-size:1.3rem;margin:1.6em 0 .5em">AI activity: explain a translation attention map</h3>
+  <div class="prose"><p>A good answer says the map shows which source positions received relatively high weights for a target step, and treats it as a diagnostic view of model computation rather than a complete causal explanation. It notes that high attention weight does not guarantee a correct translation, and suggests investigating with source and target examples, alternative translations, error categories and human evaluation.</p></div>
+  <div class="promptbox"><div class="ph"><span>Prompt 3</span><button class="btn ghost" type="button" data-copy="p3">Copy prompt</button></div><pre id="p3">You are explaining an encoder–decoder attention heatmap to a product manager. Rows represent generated French tokens and columns represent English source tokens. A darker cell means a larger attention weight. Explain what the map can tell us, give two things it cannot prove, and describe how you would investigate a suspicious alignment.</pre></div>
+</section>
+
+<!-- 6 -->
+<section class="s" id="s6" data-title="PyTorch lab: tiny translator">
+  <div class="s-head"><span class="n">6</span><h2>PyTorch lab: a tiny seq2seq translator with additive attention</h2><p>Executable and inspectable, not production quality.</p></div>
+  <div class="prose">
+    <p>The lab builds a compact teaching model with a tiny hand-written English&ndash;French parallel corpus and separate source and target vocabularies. Token IDs include <code>&lt;pad&gt;</code>, <code>&lt;unk&gt;</code>, <code>&lt;bos&gt;</code> and <code>&lt;eos&gt;</code>. It uses PyTorch <code>nn.Embedding</code>, <code>nn.GRU</code>, <code>nn.Linear</code> and <code>torch.softmax</code>. The encoder returns all hidden states, additive attention scores each encoder state against the current decoder state, and the decoder predicts one target token at a time, with teacher forcing during training and autoregressive greedy decoding at inference.</p>
+  </div>
+  <details class="code"><summary>View the code: imports and setup</summary>
+<pre>import random
+import re
+from collections import Counter
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from torch.utils.data import Dataset, DataLoader
+
+SEED = 17
+random.seed(SEED)
+torch.manual_seed(SEED)
+
+DEVICE = torch.device(&quot;cuda&quot; if torch.cuda.is_available() else &quot;cpu&quot;)
+print(&quot;PyTorch:&quot;, torch.__version__)
+print(&quot;Device:&quot;, DEVICE)</pre>
+    <div class="res"><b>Output printed in the lesson</b>PyTorch: 2.14.1+cpu
+Device: cpu</div>
+  </details>
+
+  <h3 id="s61" style="max-width:var(--prose);font-size:1.4rem;margin:1.8em 0 .5em">The parallel corpus and vocabularies</h3>
+  <div class="prose"><p>A parallel corpus contains aligned source and target sentences. The <code>tokenize()</code> function lowercases each sentence into word tokens. The vocabularies are separate because English and French tokens have different ID spaces; <code>&lt;bos&gt;</code> and <code>&lt;eos&gt;</code> mark decoder boundaries, <code>&lt;pad&gt;</code> aligns batches and <code>&lt;unk&gt;</code> stands for unseen tokens.</p></div>
+  <div class="lab" id="corpusLab"></div>
+  <details class="code"><summary>View the code: corpus, tokenizer and vocabularies</summary>
+<pre>pairs = [
+    (&quot;hello&quot;, &quot;bonjour&quot;),
+    (&quot;good morning&quot;, &quot;bonjour&quot;),
+    (&quot;good evening&quot;, &quot;bonsoir&quot;),
+    (&quot;thank you&quot;, &quot;merci&quot;),
+    (&quot;thank you very much&quot;, &quot;merci beaucoup&quot;),
+    (&quot;please&quot;, &quot;s il vous plait&quot;),
+    (&quot;goodbye&quot;, &quot;au revoir&quot;),
+    (&quot;see you soon&quot;, &quot;a bientot&quot;),
+    (&quot;where is the station&quot;, &quot;ou est la gare&quot;),
+    (&quot;where is the airport&quot;, &quot;ou est l aeroport&quot;),
+    (&quot;i need a taxi&quot;, &quot;j ai besoin d un taxi&quot;),
+    (&quot;call a taxi&quot;, &quot;appelez un taxi&quot;),
+    (&quot;turn left&quot;, &quot;tournez a gauche&quot;),
+    (&quot;turn right&quot;, &quot;tournez a droite&quot;),
+    (&quot;go straight&quot;, &quot;allez tout droit&quot;),
+    (&quot;stop here&quot;, &quot;arretez ici&quot;),
+    (&quot;the hotel is nearby&quot;, &quot;l hotel est proche&quot;),
+    (&quot;the station is nearby&quot;, &quot;la gare est proche&quot;),
+    (&quot;i need help&quot;, &quot;j ai besoin d aide&quot;),
+    (&quot;help me please&quot;, &quot;aidez moi s il vous plait&quot;),
+    (&quot;where is the hotel&quot;, &quot;ou est l hotel&quot;),
+    (&quot;where is the restaurant&quot;, &quot;ou est le restaurant&quot;),
+    (&quot;i would like water&quot;, &quot;je voudrais de l eau&quot;),
+    (&quot;i would like coffee&quot;, &quot;je voudrais du cafe&quot;),
+    (&quot;the train is late&quot;, &quot;le train est en retard&quot;),
+    (&quot;the bus is here&quot;, &quot;le bus est ici&quot;),
+    (&quot;my luggage is missing&quot;, &quot;mes bagages sont perdus&quot;),
+    (&quot;the door is open&quot;, &quot;la porte est ouverte&quot;),
+    (&quot;the museum is closed&quot;, &quot;le musee est ferme&quot;),
+    (&quot;please wait here&quot;, &quot;veuillez attendre ici&quot;),
+]
+
+def tokenize(text):
+    return re.findall(r&quot;[a-z&#x27;]+&quot;, text.lower())
+
+src_tokens = [tokenize(src) for src, _ in pairs]
+tgt_tokens = [tokenize(tgt) for _, tgt in pairs]
+
+SPECIALS = [&quot;&lt;pad&gt;&quot;, &quot;&lt;unk&gt;&quot;, &quot;&lt;bos&gt;&quot;, &quot;&lt;eos&gt;&quot;]
+
+def build_vocab(token_sequences):
+    counts = Counter(tok for seq in token_sequences for tok in seq)
+
+    vocab = {tok: i for i, tok in enumerate(SPECIALS)}
+
+    for tok, _ in counts.most_common():
+        if tok not in vocab:
+            vocab[tok] = len(vocab)
+
+    return vocab
+
+
+src_vocab = build_vocab(src_tokens)
+tgt_vocab = build_vocab(tgt_tokens)
+
+src_id_to_token = {i: t for t, i in src_vocab.items()}
+tgt_id_to_token = {i: t for t, i in tgt_vocab.items()}
+
+PAD, UNK, BOS, EOS = range(4)
+
+print(&quot;Parallel pairs:&quot;, len(pairs))
+print(&quot;Source vocabulary:&quot;, len(src_vocab))
+print(&quot;Target vocabulary:&quot;, len(tgt_vocab))
+print(&quot;Example:&quot;, pairs[8])</pre>
+    <div class="res"><b>Output printed in the lesson</b>Parallel pairs: 30
+Source vocabulary: 53
+Target vocabulary: 64
+Example: ('where is the station', 'ou est la gare')</div>
+  </details>
+
+  <h3 id="s62" style="max-width:var(--prose);font-size:1.4rem;margin:1.8em 0 .5em">Dataset, padding and collation</h3>
+  <div class="prose"><p>Source and target tensors can have different sequence lengths. Padding makes examples in a batch rectangular, and the source lengths are retained so the model can ignore padded positions in attention. The lesson shuffles the pairs and uses 85% for training. With such a small corpus, the split is only a demonstration and metrics are not meaningful.</p></div>
+  <div class="lab" id="padLab"></div>
+  <details class="code"><summary>View the code: dataset, collation and split</summary>
+<pre>MAX_SRC_LEN = max(len(x) for x in src_tokens) + 1  # include EOS
+MAX_TGT_LEN = max(len(x) for x in tgt_tokens) + 1  # include EOS
+
+def encode_source(text):
+    ids = [src_vocab.get(tok, UNK) for tok in tokenize(text)] + [EOS]
+    return ids
+
+def encode_target(text):
+    ids = [BOS] + [tgt_vocab.get(tok, UNK) for tok in tokenize(text)] + [EOS]
+    return ids
+
+class TranslationDataset(Dataset):
+    def __init__(self, examples):
+        self.examples = examples
+    def __len__(self):
+        return len(self.examples)
+    def __getitem__(self, idx):
+        src, tgt = self.examples[idx]
+        return torch.tensor(encode_source(src)), torch.tensor(encode_target(tgt))
+
+def collate_batch(batch):
+    srcs, tgts = zip(*batch)
+    src_len = torch.tensor([len(x) for x in srcs])
+    tgt_len = torch.tensor([len(x) for x in tgts])
+    src_pad = nn.utils.rnn.pad_sequence(srcs, batch_first=True, padding_value=PAD)
+    tgt_pad = nn.utils.rnn.pad_sequence(tgts, batch_first=True, padding_value=PAD)
+    return src_pad, src_len, tgt_pad, tgt_len
+
+# Tiny demonstration split; with such a small corpus, metrics are not meaningful.
+random.shuffle(pairs)
+split = int(0.85 * len(pairs))
+train_pairs, valid_pairs = pairs[:split], pairs[split:]
+train_loader = DataLoader(TranslationDataset(train_pairs), batch_size=8, shuffle=True, collate_fn=collate_batch)
+valid_loader = DataLoader(TranslationDataset(valid_pairs), batch_size=8, shuffle=False, collate_fn=collate_batch)
+
+print(&quot;Train pairs:&quot;, len(train_pairs), &quot;| Validation pairs:&quot;, len(valid_pairs))
+src_batch, src_len_batch, tgt_batch, tgt_len_batch = next(iter(train_loader))
+print(&quot;Source batch shape:&quot;, tuple(src_batch.shape))
+print(&quot;Target batch shape:&quot;, tuple(tgt_batch.shape))</pre>
+    <div class="res"><b>Output printed in the lesson</b>Train pairs: 25 | Validation pairs: 5
+Source batch shape: (8, 5)
+Target batch shape: (8, 8)</div>
+  </details>
+
+  <h3 id="s63" style="max-width:var(--prose);font-size:1.4rem;margin:1.8em 0 .5em">Encoder, attention and decoder</h3>
+  <div class="prose">
+    <p>The encoder embeds the source tokens and processes them with a GRU, producing an output for every source position and a final hidden state that is passed to the decoder. Additive attention projects the encoder state and the decoder state, combines them with <code>tanh</code>, then scores each source position. The source-length mask prevents padded positions from receiving attention, softmax turns scores into weights that sum to one, and a weighted sum of encoder states creates the current context vector. The attentive decoder combines the previous target token embedding with that context, passes them through a GRU, and predicts the next target token. This is an RNN-based encoder&ndash;decoder with attention, matching the focus of the session; a GRU is used for a compact implementation, and the same pattern can use LSTMs.</p>
+  </div>
+  <div class="lab" id="mdlLab"></div>
+  <div class="lab" id="maskLab"></div>
+  <details class="code"><summary>View the code: the encoder</summary>
+<pre>EMBED_DIM = 48
+HIDDEN_DIM = 64
+
+class Encoder(nn.Module):
+    def __init__(self, vocab_size, embed_dim, hidden_dim, pad_idx=PAD):
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=pad_idx)
+        self.gru = nn.GRU(embed_dim, hidden_dim, batch_first=True)
+
+    def forward(self, src, src_lengths):
+        from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
+
+        embedded = self.embedding(src)
+
+        packed = pack_padded_sequence(
+            embedded, src_lengths.cpu(), batch_first=True, enforce_sorted=False
+        )
+
+        packed_outputs, hidden = self.gru(packed)
+
+        outputs, _ = pad_packed_sequence(
+            packed_outputs, batch_first=True, total_length=src.size(1)
+        )
+
+        # outputs: [batch, source_time, hidden_dim]
+        # hidden: [1, batch, hidden_dim]
+        return outputs, hidden</pre>
+  </details>
+  <details class="code"><summary>View the code: additive attention</summary>
+<pre>class AdditiveAttention(nn.Module):
+    def __init__(self, hidden_dim):
+        super().__init__()
+        self.enc_proj = nn.Linear(hidden_dim, hidden_dim, bias=False)
+        self.dec_proj = nn.Linear(hidden_dim, hidden_dim, bias=False)
+        self.score = nn.Linear(hidden_dim, 1, bias=False)
+
+    def forward(self, decoder_hidden, encoder_outputs, src_lengths):
+        dec = self.dec_proj(decoder_hidden).unsqueeze(1)
+        enc = self.enc_proj(encoder_outputs)
+
+        energy = self.score(torch.tanh(enc + dec)).squeeze(-1)
+
+        positions = torch.arange(
+            encoder_outputs.size(1), device=encoder_outputs.device
+        )
+
+        mask = positions.unsqueeze(0) &gt;= src_lengths.unsqueeze(1)
+        energy = energy.masked_fill(mask, -1e9)
+
+        weights = torch.softmax(energy, dim=1)
+
+        context = torch.bmm(
+            weights.unsqueeze(1), encoder_outputs
+        ).squeeze(1)
+
+        return context, weights</pre>
+  </details>
+  <details class="code"><summary>View the code: attentive decoder and the full model</summary>
+<pre>class AttentiveDecoder(nn.Module):
+    def __init__(self, vocab_size, embed_dim, hidden_dim, pad_idx=PAD):
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=pad_idx)
+        self.attention = AdditiveAttention(hidden_dim)
+        self.gru = nn.GRU(embed_dim + hidden_dim, hidden_dim, batch_first=True)
+        self.output = nn.Linear(hidden_dim + hidden_dim + embed_dim, vocab_size)
+
+    def forward_step(self, input_token, hidden, encoder_outputs, src_lengths):
+        embedded = self.embedding(input_token).unsqueeze(1)
+        decoder_state = hidden[-1]
+
+        context, attn_weights = self.attention(
+            decoder_state, encoder_outputs, src_lengths
+        )
+
+        gru_input = torch.cat([embedded, context.unsqueeze(1)], dim=-1)
+        output, hidden = self.gru(gru_input, hidden)
+        output = output.squeeze(1)
+
+        logits = self.output(
+            torch.cat([output, context, embedded.squeeze(1)], dim=-1)
+        )
+
+        return logits, hidden, attn_weights
+
+
+class Seq2SeqAttention(nn.Module):
+    def __init__(self, src_vocab_size, tgt_vocab_size, embed_dim, hidden_dim):
+        super().__init__()
+        self.encoder = Encoder(src_vocab_size, embed_dim, hidden_dim)
+        self.decoder = AttentiveDecoder(tgt_vocab_size, embed_dim, hidden_dim)
+
+    def forward(self, src, src_lengths, tgt, teacher_forcing_ratio=0.6):
+        encoder_outputs, hidden = self.encoder(src, src_lengths)
+
+        batch_size, target_steps = tgt.shape
+        logits_steps = []
+
+        input_token = tgt[:, 0]  # BOS
+
+        for t in range(1, target_steps):
+            logits, hidden, _ = self.decoder.forward_step(
+                input_token, hidden, encoder_outputs, src_lengths
+            )
+
+            logits_steps.append(logits)
+
+            use_teacher = random.random() &lt; teacher_forcing_ratio
+            predicted = logits.argmax(dim=1)
+
+            input_token = tgt[:, t] if use_teacher else predicted
+
+        return torch.stack(logits_steps, dim=1)
+
+
+model = Seq2SeqAttention(
+    len(src_vocab), len(tgt_vocab), EMBED_DIM, HIDDEN_DIM
+).to(DEVICE)
+
+print(model.__class__.__name__, &quot;created on&quot;, DEVICE)</pre>
+    <div class="res"><b>Output printed in the lesson</b>Seq2SeqAttention created on cpu</div>
+  </details>
+  <div class="acc">
+    <details><summary>What does the encoder pass to the decoder in this lab?</summary><div class="ans"><p>All of its hidden states, which attention uses at every step, and its final hidden state, which initializes the decoder.</p></div></details>
+    <details><summary>Why is a start token needed?</summary><div class="ans"><p>The decoder begins generation with <code>&lt;bos&gt;</code> as its first input, and stops when it emits <code>&lt;eos&gt;</code>.</p></div></details>
+  </div>
+  <div class="quiz" data-quiz="q3"></div>
+
+  <h3 id="s64" style="max-width:var(--prose);font-size:1.4rem;margin:1.8em 0 .5em">Training loop</h3>
+  <div class="prose">
+    <p>Cross-entropy compares the predicted distribution with the correct next target token, and <code>ignore_index=PAD</code> prevents padding positions from contributing to the loss. Adam (learning rate 0.01) updates the model and gradient clipping to a norm of 1.0 helps control exploding gradients. Teacher forcing is applied at random: during training each step feeds the true previous token with probability 0.7 and the model&rsquo;s own prediction otherwise, while validation uses no teacher forcing at all. With a tiny dataset, validation loss can fluctuate and memorisation is likely, so this is not a benchmark result.</p>
+  </div>
+  <div class="lab" id="trainLab"></div>
+  <details class="code"><summary>View the code: loss, optimizer and epochs</summary>
+<pre>def translation_loss(logits, target):
+    # logits predict target positions 1..end; ignore padding.
+    gold = target[:, 1:1 + logits.size(1)]
+    return F.cross_entropy(
+        logits.reshape(-1, logits.size(-1)),
+        gold.reshape(-1),
+        ignore_index=PAD
+    )
+
+optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
+
+def run_epoch(loader, training):
+    model.train(training)
+    total_loss = 0.0
+    total_tokens = 0
+    for src, src_len, tgt, tgt_len in loader:
+        src, src_len, tgt = src.to(DEVICE), src_len.to(DEVICE), tgt.to(DEVICE)
+        if training:
+            optimizer.zero_grad()
+        with torch.set_grad_enabled(training):
+            logits = model(src, src_len, tgt, teacher_forcing_ratio=0.7 if training else 0.0)
+            loss = translation_loss(logits, tgt)
+            if training:
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                optimizer.step()
+        non_pad = (tgt[:, 1:1 + logits.size(1)] != PAD).sum().item()
+        total_loss += loss.item() * max(non_pad, 1)
+        total_tokens += max(non_pad, 1)
+    return total_loss / max(total_tokens, 1)
+
+history = {&quot;train&quot;: [], &quot;valid&quot;: []}
+for epoch in range(1, 81):
+    train_loss = run_epoch(train_loader, training=True)
+    valid_loss = run_epoch(valid_loader, training=False)
+    history[&quot;train&quot;].append(train_loss)
+    history[&quot;valid&quot;].append(valid_loss)
+    if epoch in (1, 10, 20, 40, 60, 80):
+        print(f&quot;Epoch {epoch:02d} | train loss {train_loss:.3f} | valid loss {valid_loss:.3f}&quot;)</pre>
+    <div class="res"><b>Output printed in the lesson</b>Epoch 01 | train loss 4.173 | valid loss 3.606
+Epoch 10 | train loss 0.076 | valid loss 4.291
+Epoch 20 | train loss 0.005 | valid loss 4.936
+Epoch 40 | train loss 0.002 | valid loss 5.223
+Epoch 60 | train loss 0.001 | valid loss 5.373
+Epoch 80 | train loss 0.001 | valid loss 5.486</div>
+  </details>
+
+  <h3 id="s65" style="max-width:var(--prose);font-size:1.4rem;margin:1.8em 0 .5em">Greedy translation and the attention matrix</h3>
+  <div class="prose">
+    <p>The decoder starts from <code>&lt;bos&gt;</code>, predicts one token, feeds that prediction back in, and stops at <code>&lt;eos&gt;</code> or the maximum number of steps. This is autoregressive generation. Each row of the returned attention matrix is one decoding step and each column is a source token (including <code>&lt;eos&gt;</code>). A larger value means the model assigned more relative weight to that source position at that step. Attention weights are useful diagnostics, not proof that the model has understood the sentence.</p>
+  </div>
+  <div class="lab" id="genLab"></div>
+  <details class="code"><summary>View the code: greedy decoding and attention inspection</summary>
+<pre>def greedy_translate(sentence, max_steps=15, return_attention=False):
+    model.eval()
+    src_ids = encode_source(sentence)
+    src = torch.tensor([src_ids], dtype=torch.long, device=DEVICE)
+    src_len = torch.tensor([len(src_ids)], dtype=torch.long, device=DEVICE)
+
+    with torch.no_grad():
+        enc_outputs, hidden = model.encoder(src, src_len)
+        token = torch.tensor([BOS], dtype=torch.long, device=DEVICE)
+        generated, attention_rows = [], []
+
+        for _ in range(max_steps):
+            logits, hidden, weights = model.decoder.forward_step(
+                token, hidden, enc_outputs, src_len
+            )
+            next_id = int(logits.argmax(dim=1).item())
+            attention_rows.append(weights.squeeze(0).cpu())
+            if next_id == EOS:
+                break
+            generated.append(tgt_id_to_token.get(next_id, &quot;&lt;unk&gt;&quot;))
+            token = torch.tensor([next_id], dtype=torch.long, device=DEVICE)
+
+    translation = &quot; &quot;.join(generated)
+    if return_attention:
+        return translation, torch.stack(attention_rows) if attention_rows else torch.empty(0)
+    return translation
+
+for example in [&quot;hello&quot;, &quot;where is the station&quot;, &quot;turn left&quot;, &quot;i need a taxi&quot;]:
+    print(example, &quot;-&gt;&quot;, greedy_translate(example))
+
+# Inspect attention for one sentence.
+example = &quot;where is the station&quot;
+translation, attn = greedy_translate(example, return_attention=True)
+source_words = tokenize(example) + [&quot;&lt;eos&gt;&quot;]
+target_words = translation.split()
+
+print(&quot;Source:&quot;, source_words)
+print(&quot;Prediction:&quot;, translation)
+print(&quot;Attention matrix shape:&quot;, tuple(attn.shape))
+print(&quot;Each generated target step has a distribution over source positions.&quot;)</pre>
+    <div class="res"><b>Output printed in the lesson</b>hello -> bonjour
+where is the station -> ou est la gare
+turn left -> tournez a gauche
+i need a taxi -> j ai besoin d un taxi
+
+Source: ['where', 'is', 'the', 'station', '&lt;eos&gt;']
+Prediction: ou est la gare
+Attention matrix shape: (5, 5)
+Each generated target step has a distribution over source positions.</div>
+  </details>
+  <div class="lab" id="heatLab"></div>
+  <div class="quiz" data-quiz="q4"></div>
+
+  <h3 style="max-width:var(--prose);font-size:1.3rem;margin:1.6em 0 .5em">Mapping the concepts to the lab</h3>
+  <div class="tw"><table class="tbl"><thead><tr><th scope="col">Concept</th><th scope="col">Where it appears in the lab</th></tr></thead><tbody>
+    <tr><td>Vocabulary creation and word embeddings</td><td class="m">build_vocab, nn.Embedding</td></tr>
+    <tr><td>Encoder</td><td class="m">Encoder GRU</td></tr>
+    <tr><td>Context from source</td><td class="m">AdditiveAttention weighted sum</td></tr>
+    <tr><td>Decoder</td><td class="m">AttentiveDecoder</td></tr>
+    <tr><td>Autoregressive target generation</td><td class="m">greedy_translate loop</td></tr>
+    <tr><td>Attention over all encoder states</td><td class="m">encoder_outputs passed to attention at every target step</td></tr>
+    <tr><td>Training</td><td>Cross-entropy, Adam, teacher forcing, gradient clipping</td></tr></tbody></table></div>
+  <div class="call warn"><strong class="t">Limitations of this implementation</strong><p>It is a small GRU-based toy translator, not a production model. It has no subword tokenisation, large parallel corpus, beam search, robust evaluation or real-world domain coverage. The purpose is to make the data flow and the attention mechanism visible.</p></div>
+  <div class="acc">
+    <details><summary>What is the difference between teacher forcing and autoregressive inference?</summary><div class="ans"><p>During teacher forcing, the decoder receives the correct previous target token as input while training. During autoregressive inference, it receives its own previous prediction. This creates a training&ndash;inference mismatch and means an early prediction error can affect later tokens.</p></div></details>
+    <details><summary>Why do we mask padding in attention?</summary><div class="ans"><p>Padding positions are not real source content. Masking assigns them a very negative score before softmax so they receive effectively zero attention weight.</p></div></details>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="s" id="s7" data-title="What is still missing">
+  <div class="s-head"><span class="n">7</span><h2>What is still missing? The bridge to Transformers</h2><p>Constraints that remain in RNN-based attention translators.</p></div>
+  <div class="prose"><p>Maya&rsquo;s attention-based RNN translator is much better equipped to retrieve source details, but the team still sees constraints.</p></div>
+  <div class="acc">
+    <details open><summary>Sequential computation</summary><div class="ans"><p>The recurrent encoder and decoder still process positions in order. This limits parallelisation across time steps.</p></div></details>
+    <details><summary>Long-range dependencies</summary><div class="ans"><p>Gated recurrent units help, and attention gives direct access to encoder states, but recurrent state updates remain sequential.</p></div></details>
+    <details><summary>Computational cost</summary><div class="ans"><p>Attention computes alignment between decoder steps and source positions; long sequences can increase memory and computation.</p></div></details>
+    <details><summary>Autoregressive output</summary><div class="ans"><p>The classic decoder still generates target tokens one by one.</p></div></details>
+    <details><summary>Quality and data</summary><div class="ans"><p>Attention does not remove the need for good parallel data, suitable tokenisation, evaluation and human review.</p></div></details>
+  </div>
+  <h3 style="max-width:var(--prose);font-size:1.3rem;margin:1.6em 0 .5em">Recap</h3>
+  <div class="acc">
+    <details><summary>What are the three historical approaches to MT?</summary><div class="ans"><p>RBMT, SMT and NMT.</p></div></details>
+    <details><summary>What does the encoder pass to the decoder in basic Seq2Seq?</summary><div class="ans"><p>A fixed-size context derived from the encoder&rsquo;s final state.</p></div></details>
+    <details><summary>What is the information bottleneck?</summary><div class="ans"><p>One vector must compress the complete source sequence.</p></div></details>
+    <details><summary>How does attention produce a new context vector at each decoder step?</summary><div class="ans"><p>It scores all encoder states, softmax-normalises the scores and computes a weighted sum.</p></div></details>
+    <details><summary>What important limitation remains in an RNN-based decoder?</summary><div class="ans"><p>The recurrent decoder still generates target tokens sequentially.</p></div></details>
+  </div>
+  <div class="next">
+    <h3>Next: attention is all you need, inside the Transformer for machine translation</h3>
+    <p>The next question is whether attention can be the central sequence-processing mechanism instead of recurrence. Session 11 introduces the Transformer for machine translation: positional encoding to represent token order; self-attention and multi-head attention; Transformer encoder and decoder blocks; residual connections, layer normalisation and feed-forward networks; masked decoder self-attention and encoder&ndash;decoder attention; and why parallel processing changes the computational story.</p>
+    <p class="q">Session 9 taught the mechanics of attention and Session 10 applied it across an encoder and decoder. What changes if attention becomes the core of the architecture?</p>
+    <div class="tiles"><span class="tile">Positional encoding</span><span class="tile">Self-attention</span><span class="tile">Transformer blocks</span></div>
+  </div>
+</section>
+
+</main>
+</div>
+
+<footer class="site"><div class="in"><b>Natural Language Processing 10 post read</b><span>Lost in translation no more: seq2seq and neural machine translation with attention</span></div></footer>
+
+<script>
+(function(){
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+function el(tag,attrs,...kids){
+  const n=document.createElement(tag);
+  if(attrs)for(const k in attrs){
+    const v=attrs[k]; if(v==null||v===false)continue;
+    if(k==="class")n.className=v; else if(k==="html")n.innerHTML=v;
+    else if(k.startsWith("on"))n.addEventListener(k.slice(2),v);
+    else if(k==="style")n.style.cssText=v; else n.setAttribute(k,v===true?"":v);
+  }
+  kids.flat().forEach(c=>{if(c==null||c===false)return;n.append(c.nodeType?c:document.createTextNode(c))});
+  return n;
+}
+const SVGNS="http://www.w3.org/2000/svg";
+function sv(tag,attrs,...kids){const n=document.createElementNS(SVGNS,tag);if(attrs)for(const k in attrs)if(attrs[k]!=null)n.setAttribute(k,attrs[k]);kids.flat().forEach(c=>{if(c!=null)n.append(c.nodeType?c:document.createTextNode(c))});return n}
+const MINUS="−";
+function fmt(n,d){let s=n.toFixed(d);if(/^-0(\.0*)?$/.test(s))s=s.slice(1);return s.replace("-",MINUS)}
+const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0), norm=a=>Math.sqrt(dot(a,a));
+const cosv=(a,b)=>{const n=norm(a)*norm(b);return n?dot(a,b)/n:0};
+function mean(rows){return rows[0].map((_,j)=>rows.reduce((s,r)=>s+r[j],0)/rows.length)}
+
+/* ---------- shared helpers ---------- */
+function labShell(host,title,sub){
+  host.append(el("header",null,el("b",null,title),el("span",null,sub)));
+  const body=el("div",{class:"body"});host.append(body);return body;
+}
+function chipsRow(list,onPick,label){
+  const w=el("div",{class:"chips",role:"group","aria-label":label||"Examples"});
+  list.forEach(([name,val],i)=>{const b=el("button",{type:"button",class:"chip","aria-pressed":"false"},name);b.onclick=()=>{$$(".chip",w).forEach(x=>x.setAttribute("aria-pressed",x===b));onPick(val)};w.append(b)});
+  return w;
+}
+function seg(items,cur,onPick,label){
+  const w=el("div",{class:"seg",role:"group","aria-label":label});
+  items.forEach(([k,t])=>{const b=el("button",{type:"button","aria-pressed":k===cur?"true":"false"},t);b.onclick=()=>{$$("button",w).forEach(x=>x.setAttribute("aria-pressed",x===b));onPick(k)};w.append(b)});
+  return w;
+}
+function slider(id,label,min,max,step,val,onInput,show){
+  const out=el("output",{for:id},show?show(val):String(val));
+  const inp=el("input",{type:"range",id,min,max,step,value:val});
+  inp.addEventListener("input",()=>{const v=parseFloat(inp.value);out.textContent=show?show(v):String(v);onInput(v)});
+  return {row:el("div",{class:"sl"},el("label",{for:id},label),inp,out),inp,out};
+}
+function makePlot(o){
+  const {w=460,h=340,l=48,r=20,t=16,b=44}=o;
+  const X=x=>l+(x-o.xr[0])/(o.xr[1]-o.xr[0])*(w-l-r), Y=y=>h-b-(y-o.yr[0])/(o.yr[1]-o.yr[0])*(h-t-b);
+  const svg=sv("svg",{viewBox:`0 0 ${w} ${h}`,class:"plot",role:"img","aria-label":o.label});
+  o.xt.forEach(v=>{svg.append(sv("line",{x1:X(v),x2:X(v),y1:t,y2:h-b,class:"gr"}),sv("text",{x:X(v),y:h-b+16,"text-anchor":"middle"},String(v).replace("-",MINUS)))});
+  o.yt.forEach(v=>{svg.append(sv("line",{x1:l,x2:w-r,y1:Y(v),y2:Y(v),class:"gr"}),sv("text",{x:l-8,y:Y(v)+4,"text-anchor":"end"},String(v).replace("-",MINUS)))});
+  if(o.xr[0]<=0&&o.xr[1]>=0)svg.append(sv("line",{x1:X(0),x2:X(0),y1:t,y2:h-b,class:"ax"}));
+  if(o.yr[0]<=0&&o.yr[1]>=0)svg.append(sv("line",{x1:l,x2:w-r,y1:Y(0),y2:Y(0),class:"ax"}));
+  svg.append(sv("text",{x:(l+w-r)/2,y:h-8,"text-anchor":"middle"},o.xl),sv("text",{x:14,y:(t+h-b)/2,"text-anchor":"middle",transform:`rotate(-90 14 ${(t+h-b)/2})`},o.yl));
+  return {svg,X,Y};
+}
+
+/* ---------- nav + scrollspy ---------- */
+const secs=$$("section.s[data-title]");
+secs.forEach(s=>{
+  $("#railList").append(el("li",null,el("a",{href:"#"+s.id,"data-t":s.id},s.dataset.title)));
+  $("#mtocList").append(el("li",null,el("a",{href:"#"+s.id,onclick:()=>{$(".mtoc details").open=false}},s.dataset.title)));
+});
+const links=$$("#railList a");
+function spy(){
+  let cur=null;const y=window.scrollY+window.innerHeight*0.3;
+  secs.forEach(s=>{if(s.offsetTop<=y)cur=s.id});
+  links.forEach(a=>a.getAttribute("data-t")===cur?a.setAttribute("aria-current","true"):a.removeAttribute("aria-current"));
+  const m=$("main"),h=m.offsetHeight-window.innerHeight;
+  $("#progBar").style.width=Math.max(0,Math.min(100,(window.scrollY-m.offsetTop)/Math.max(1,h)*100))+"%";
+}
+window.addEventListener("scroll",spy,{passive:true});window.addEventListener("resize",spy);spy();
+
+const PAIRS=[["hello", "bonjour"], ["good morning", "bonjour"], ["good evening", "bonsoir"], ["thank you", "merci"], ["thank you very much", "merci beaucoup"], ["please", "s il vous plait"], ["goodbye", "au revoir"], ["see you soon", "a bientot"], ["where is the station", "ou est la gare"], ["where is the airport", "ou est l aeroport"], ["i need a taxi", "j ai besoin d un taxi"], ["call a taxi", "appelez un taxi"], ["turn left", "tournez a gauche"], ["turn right", "tournez a droite"], ["go straight", "allez tout droit"], ["stop here", "arretez ici"], ["the hotel is nearby", "l hotel est proche"], ["the station is nearby", "la gare est proche"], ["i need help", "j ai besoin d aide"], ["help me please", "aidez moi s il vous plait"], ["where is the hotel", "ou est l hotel"], ["where is the restaurant", "ou est le restaurant"], ["i would like water", "je voudrais de l eau"], ["i would like coffee", "je voudrais du cafe"], ["the train is late", "le train est en retard"], ["the bus is here", "le bus est ici"], ["my luggage is missing", "mes bagages sont perdus"], ["the door is open", "la porte est ouverte"], ["the museum is closed", "le musee est ferme"], ["please wait here", "veuillez attendre ici"]];const SV={"<pad>": 0, "<unk>": 1, "<bos>": 2, "<eos>": 3, "is": 4, "the": 5, "where": 6, "i": 7, "you": 8, "please": 9, "here": 10, "good": 11, "thank": 12, "station": 13, "need": 14, "a": 15, "taxi": 16, "turn": 17, "hotel": 18, "nearby": 19, "help": 20, "would": 21, "like": 22, "hello": 23, "morning": 24, "evening": 25, "very": 26, "much": 27, "goodbye": 28, "see": 29, "soon": 30, "airport": 31, "call": 32, "left": 33, "right": 34, "go": 35, "straight": 36, "stop": 37, "me": 38, "restaurant": 39, "water": 40, "coffee": 41, "train": 42, "late": 43, "bus": 44, "my": 45, "luggage": 46, "missing": 47, "door": 48, "open": 49, "museum": 50, "closed": 51, "wait": 52};const TV={"<pad>": 0, "<unk>": 1, "<bos>": 2, "<eos>": 3, "est": 4, "ou": 5, "l": 6, "le": 7, "a": 8, "la": 9, "ici": 10, "bonjour": 11, "merci": 12, "s": 13, "il": 14, "vous": 15, "plait": 16, "gare": 17, "j": 18, "ai": 19, "besoin": 20, "d": 21, "un": 22, "taxi": 23, "tournez": 24, "hotel": 25, "proche": 26, "je": 27, "voudrais": 28, "bonsoir": 29, "beaucoup": 30, "au": 31, "revoir": 32, "bientot": 33, "aeroport": 34, "appelez": 35, "gauche": 36, "droite": 37, "allez": 38, "tout": 39, "droit": 40, "arretez": 41, "aide": 42, "aidez": 43, "moi": 44, "restaurant": 45, "de": 46, "eau": 47, "du": 48, "cafe": 49, "train": 50, "en": 51, "retard": 52, "bus": 53, "mes": 54, "bagages": 55, "sont": 56, "perdus": 57, "porte": 58, "ouverte": 59, "musee": 60, "ferme": 61, "veuillez": 62, "attendre": 63};const VALP=[["call a taxi", "appelez un taxi"], ["where is the airport", "ou est l aeroport"], ["the bus is here", "le bus est ici"], ["turn right", "tournez a droite"], ["the hotel is nearby", "l hotel est proche"]];
+/* ---------- helpers for this session ---------- */
+const tokz=t=>(t.toLowerCase().match(/[a-z']+/g)||[]);
+const sm=a=>{const m=Math.max(...a),e=a.map(x=>Math.exp(x-m)),s=e.reduce((p,c)=>p+c,0);return e.map(x=>x/s)};
+const tiles=(arr,cls)=>el("div",{class:"tiles"},arr.map(t=>el("span",{class:"tile"+(cls?" "+cls:"")},t)));
+const VAL=new Set(VALP.map(p=>p[0]));
+const nf=n=>n.toLocaleString("en-US");
+
+/* ---------- hero ---------- */
+(function(){
+  const h=$("#heroLab");
+  const ex=["hello","thank you very much","i need a taxi","i would like water","help me please","my luggage is missing","where is the station","the train is late"];
+  const out=el("div",{role:"status","aria-live":"polite"});
+  function show(s){
+    const p=PAIRS.find(x=>x[0]===s),a=tokz(p[0]),b=tokz(p[1]);
+    const rel=a.length===b.length?"the same number of tokens":(b.length>a.length?"more tokens in French":"fewer tokens in French");
+    out.replaceChildren(
+      el("p",{class:"cap"},"English source · "+a.length+" "+(a.length===1?"token":"tokens")),tiles(a),
+      el("p",{class:"cap",style:"margin-top:12px"},"French target · "+b.length+" "+(b.length===1?"token":"tokens")),tiles(b,"changed"),
+      el("div",{class:"kpi"},el("div",null,el("b",null,a.length+" → "+b.length),el("small",null,"source → target length: "+rel))));
+  }
+  h.append(chipsRow(ex.map(s=>[s,s]),show,"Pick a sentence pair"),out);
+  $$(".chip",h)[6].click();
+})();
+
+/* ---------- RBMT / SMT / NMT ---------- */
+(function(){
+  const b=labShell($("#mtLab"),"Three generations of machine translation","Select an approach");
+  const D={
+    RBMT:{n:"Rule-based (RBMT)",who:"The librarian robot",how:"Owns bilingual dictionaries and a thick book of grammar rules.",str:"Precise when the rule is known.",weak:"Every exception requires more manual work.",learn:"Hand-written rules and dictionaries"},
+    SMT:{n:"Statistical (SMT)",who:"The detective",how:"Looks for patterns in previously translated sentence pairs: phrase tables and language models built from bilingual or parallel corpora.",str:"Learns patterns from translated examples instead of hand-written rules.",weak:"Works through many independent phrase decisions.",learn:"Patterns in parallel corpora"},
+    NMT:{n:"Neural (NMT)",who:"The learned translator",how:"Learns distributed representations and a model that maps the whole source sequence to a target sequence (encoder–decoder).",str:"One neural model learns the mapping end to end.",weak:"The first fixed-vector version struggles with long sentences (next section).",learn:"Neural encoder–decoder learning from parallel data"}
+  };
+  const pane=el("div",{class:"out",role:"region","aria-live":"polite"});
+  function show(k){const d=D[k];pane.replaceChildren(el("h4",null,d.n+" — "+d.who),
+    el("div",{class:"tw",style:"margin:0"},el("table",{class:"tbl"},el("tbody",null,
+      [["What it is",d.how],["What it learns from",d.learn],["Strength",d.str],["Limitation",d.weak]].map(r=>el("tr",null,el("th",{scope:"row"},r[0]),el("td",null,r[1])))))))}
+  b.append(seg([["RBMT","RBMT"],["SMT","SMT"],["NMT","NMT"]],"RBMT",show,"Translation approach"),pane);show("RBMT");
+})();
+
+/* ---------- tokens, vocabulary, IDs ---------- */
+(function(){
+  const b=labShell($("#vocabLab"),"Tokens, vocabularies and IDs","Uses the lesson's real vocabularies (source 53, target 64)");
+  let side="src";
+  const inp=el("input",{type:"text",id:"vin","aria-label":"Sentence",value:"where is the station"});
+  const out=el("div",{role:"status","aria-live":"polite"});
+  function draw(){
+    const V=side==="src"?SV:TV,t=tokz(inp.value),core=t.map(x=>V[x]!==undefined?V[x]:1);
+    const seq=side==="src"?[...t,"<eos>"]:["<bos>",...t,"<eos>"],ids=side==="src"?[...core,3]:[2,...core,3];
+    const unk=t.filter(x=>V[x]===undefined);
+    out.replaceChildren(
+      el("div",{class:"tw"},el("table",{class:"tbl"},el("thead",null,el("tr",null,el("th",{scope:"row"},"Token"),seq.map(x=>el("th",{scope:"col",class:"m"},x)))),
+        el("tbody",null,el("tr",null,el("th",{scope:"row"},"ID"),ids.map(x=>el("td",{class:"m"},String(x))))))),
+      el("p",{class:"mini"},(side==="src"?"Source: tokens followed by <eos>. ":"Target: <bos>, tokens, then <eos>. ")+"Vocabulary size "+Object.keys(V).length+". Reserved IDs: <pad>=0, <unk>=1, <bos>=2, <eos>=3."+(unk.length?" Not in this vocabulary, so mapped to <unk> (1): "+unk.join(", ")+".":"")));
+  }
+  b.append(seg([["src","English source"],["tgt","French target"]],"src",k=>{side=k;inp.value=k==="src"?"where is the station":"ou est la gare";draw()},"Language side"),
+    el("label",{class:"f",for:"vin",style:"margin-top:12px"},"Type a sentence (lowercase words)"),inp,out);
+  inp.addEventListener("input",draw);draw();
+})();
+
+/* ---------- teacher forcing vs autoregressive ---------- */
+(function(){
+  const b=labShell($("#tfLab"),"Teacher forcing versus autoregressive decoding","“where is the station” → “ou est la gare”");
+  const gold=["ou","est","la","gare","<eos>"],prev=["<bos>","ou","est","la","gare"];
+  let mode="tf",err=false;
+  const out=el("div",{role:"status","aria-live":"polite"});
+  const cb=el("input",{type:"checkbox",id:"tfe"});
+  function draw(){
+    const rows=gold.map((g,i)=>{
+      let inp=prev[i],pred=g;
+      if(mode==="auto"&&err){ if(i===1)pred="a"; if(i>=2)inp=i===2?"a":prev[i]; }
+      if(mode==="auto"&&err&&i>2)inp=prev[i];
+      return [i+1,inp,pred,g];
+    });
+    out.replaceChildren(el("div",{class:"tw"},el("table",{class:"tbl"},el("thead",null,el("tr",null,["Step","Decoder input","Token produced","Correct token"].map(h=>el("th",{scope:"col"},h)))),
+      el("tbody",null,rows.map(r=>el("tr",null,el("td",null,String(r[0])),el("td",{class:"m"},r[1]+(mode==="tf"&&r[0]>1?"  (gold)":(r[0]>1?"  (own prediction)":""))),el("td",{class:"m"},(r[2]===r[3]?"✓ ":"✕ ")+r[2]),el("td",{class:"m"},r[3])))))),
+      el("p",{class:"mini"},mode==="tf"?"Training: each step is fed the correct previous token, whatever the model produced.":"Inference: each step is fed the model's own previous token, so an early mistake changes every later input."+(err?" The error at step 2 is hypothetical, to show the mechanism; it is not a model output.":"")));
+  }
+  const lab=el("label",{for:"tfe",style:"display:inline-flex;gap:8px;align-items:center;margin-left:14px;font:600 .9rem var(--sans)"},cb,"Simulate an early error at step 2 (illustrative)");
+  cb.addEventListener("change",()=>{err=cb.checked;draw()});
+  b.append(el("div",null,seg([["tf","Teacher forcing (training)"],["auto","Autoregressive (inference)"]],"tf",k=>{mode=k;draw()},"Decoding mode"),lab),out);draw();
+})();
+
+/* ---------- information flow ---------- */
+(function(){
+  const b=labShell($("#flowLab"),"Information flow in a basic Seq2Seq model","Step through one translation");
+  const S=[["Tokenise and index","The source sentence is split into tokens and mapped to source-vocabulary IDs, ending with <eos>."],
+    ["Embed","Each ID becomes a dense word embedding."],
+    ["Encode","The encoder reads the embeddings one at a time: h_t = f(x_t, h_(t−1))."],
+    ["Pass the context","In the basic design, the final encoder state (the fixed context) is handed to the decoder."],
+    ["Start decoding","The decoder starts from that state and the <bos> token, and produces a distribution over the target vocabulary."],
+    ["Feed back and stop","The chosen token is fed back in as the next input, until <eos> is generated or the maximum length is reached."]];
+  const pane=el("div",{class:"out",role:"status","aria-live":"polite"}),nav=el("div",{class:"chips",role:"group","aria-label":"Steps"});
+  function show(i){$$(".chip",nav).forEach((x,k)=>x.setAttribute("aria-pressed",k===i));pane.replaceChildren(el("h4",null,(i+1)+". "+S[i][0]),el("p",null,S[i][1]))}
+  S.forEach((s,i)=>{const c=el("button",{type:"button",class:"chip","aria-pressed":"false"},(i+1)+". "+s[0]);c.onclick=()=>show(i);nav.append(c)});
+  b.append(nav,pane);show(0);
+})();
+
+/* ---------- bottleneck ---------- */
+(function(){
+  const b=labShell($("#botLab"),"What the decoder can reach","Hidden size 64, as in the lesson's code");
+  const H=64;let T=2;
+  const out=el("div",{role:"status","aria-live":"polite"});
+  function draw(){
+    const mx=22*H;
+    out.replaceChildren(el("div",{class:"bars"},
+      el("div",{class:"bar"},el("span",{class:"t"},"Without attention"),el("span",{class:"tr"},el("i",{style:`width:${H/mx*100}%`})),el("span",{class:"n"},"1 × 64 = 64 numbers")),
+      el("div",{class:"bar"},el("span",{class:"t"},"With attention"),el("span",{class:"tr"},el("i",{style:`width:${T*H/mx*100}%`})),el("span",{class:"n"},T+" × 64 = "+nf(T*H)+" numbers"))),
+      el("p",{class:"mini"},"Without attention the decoder gets one fixed summary of the source, whatever its length. With attention it can reach all "+T+" encoder states. This counts what is available to the decoder; it does not measure translation quality."));
+  }
+  b.append(chipsRow([["“Turn left.” (2 tokens)",2],["Long instruction (22 tokens)",22]],v=>{T=v;$("#bt").value=v;$("#bt").dispatchEvent(new Event("input"))},"Examples"));
+  const s=slider("bt","Source length (tokens)",2,22,1,T,v=>{T=v;draw()});
+  b.append(s.row,out);draw();
+})();
+
+/* ---------- attention step ---------- */
+(function(){
+  const b=labShell($("#attLab"),"Attention at each decoder step","Hand-set illustrative scores on a toy sentence");
+  const W=["where","is","the","station","<eos>"];
+  const H=[[1,0],[0,1],[-1,.5],[.5,-1],[0,0]];
+  const E={"ou":[3,.5,.2,.4,0],"est":[.4,3,.3,.2,0],"la":[.2,.5,3,.8,0],"gare":[.1,.1,.6,3,0],"<eos>":[0,0,0,.5,3]};
+  let step="ou",sh=1;
+  const out=el("div",{role:"status","aria-live":"polite"});
+  function draw(){
+    const e=E[step].map(x=>x*sh),a=sm(e),c=[0,1].map(d=>a.reduce((s,w,i)=>s+w*H[i][d],0));
+    out.replaceChildren(el("div",{class:"bars"},W.map((w,i)=>el("div",{class:"bar"},el("span",{class:"t"},w),el("span",{class:"tr"},el("i",{style:`width:${a[i]*100}%`})),el("span",{class:"n"},"e="+fmt(e[i],2)+" → α="+fmt(a[i],3))))),
+      el("div",{class:"calc"},el("div",null,el("span",null,"Sum of weights"),el("b",null,fmt(a.reduce((s,x)=>s+x,0),3))),
+        el("div",{class:"res2"},el("span",null,"Context c = Σ α·h  (toy 2-D states)"),el("b",null,"["+fmt(c[0],2)+", "+fmt(c[1],2)+"]"))),
+      el("p",{class:"mini"},"Scores and the toy 2-D encoder states are set by hand to show the mechanism; they are not the trained model's values. The weights always sum to 1, and the context changes with the decoder step."));
+  }
+  b.append(el("p",{class:"cap"},"Source: where is the station <eos>. Choose the target token being generated:"),chipsRow(Object.keys(E).map(k=>[k,k]),k=>{step=k;draw()},"Decoder step"));
+  b.append(slider("ash","Sharpness (multiplies every score)",.2,2,.1,1,v=>{sh=v;draw()},v=>fmt(v,1)).row,out);
+  $$(".chip",b)[0].setAttribute("aria-pressed","true");draw();
+})();
+
+/* ---------- focus shift ---------- */
+(function(){
+  const b=labShell($("#shiftLab"),"Focus shifts across the source","“The blue suitcase is beside the door.” (illustrative weights)");
+  const W=["the","blue","suitcase","is","beside","the","door"];
+  const A={suitcase:[.03,.12,.62,.05,.08,.03,.07],door:[.03,.03,.07,.04,.15,.05,.63]};
+  const out=el("div",{role:"status","aria-live":"polite"});
+  function show(k){const a=A[k];out.replaceChildren(el("div",{class:"bars"},W.map((w,i)=>el("div",{class:"bar"},el("span",{class:"t"},w),el("span",{class:"tr"},el("i",{style:`width:${a[i]*100}%`})),el("span",{class:"n"},fmt(a[i],2))))),
+    el("p",{class:"mini"},"Generating the word for “"+k+"”: most weight sits on “"+k+"”. A model without attention would use the same single summary for both steps. Weights are set by hand for illustration and sum to 1."))}
+  b.append(chipsRow([["Generating “suitcase”","suitcase"],["Generating “door”","door"]],show,"Target word"),out);
+  $$(".chip",b)[0].click();
+})();
+
+/* ---------- corpus browser ---------- */
+(function(){
+  const b=labShell($("#corpusLab"),"The 30 parallel pairs","Source order as written in the lesson; the split uses seed 17");
+  const INF=["hello","where is the station","turn left","i need a taxi"];
+  let f="all";
+  const out=el("div");
+  function draw(){
+    const rows=PAIRS.filter(p=>f==="all"||(f==="val"?VAL.has(p[0]):!VAL.has(p[0])));
+    out.replaceChildren(el("div",{class:"tw",style:"max-height:380px;overflow:auto"},el("table",{class:"tbl"},el("thead",null,el("tr",null,["English","French","Tokens (src → tgt)","Split"].map(h=>el("th",{scope:"col"},h)))),
+      el("tbody",null,rows.map(p=>el("tr",null,el("td",null,p[0]),el("td",null,p[1]),el("td",{class:"m"},tokz(p[0]).length+" → "+tokz(p[1]).length),el("td",null,(VAL.has(p[0])?"validation":"train")+(INF.includes(p[0])?" · shown in the inference demo":""))))))),
+      el("p",{class:"mini"},rows.length+" pairs shown."));
+  }
+  b.append(el("div",{class:"kpi"},el("div",null,el("b",null,"30"),el("small",null,"pairs")),el("div",null,el("b",null,"53"),el("small",null,"source vocabulary")),el("div",null,el("b",null,"64"),el("small",null,"target vocabulary")),el("div",null,el("b",null,"25 / 5"),el("small",null,"train / validation"))),
+    seg([["all","All 30"],["train","Train (25)"],["val","Validation (5)"]],"all",k=>{f=k;draw()},"Filter"),out,
+    el("p",{class:"mini"},"None of the four sentences used in the inference demo is in the validation set, so those translations are of training sentences, which shows memorisation rather than generalisation. The split is recomputed from the lesson's seed; the batch contents vary because the data loader shuffles."));
+  draw();
+})();
+
+/* ---------- padding ---------- */
+(function(){
+  const b=labShell($("#padLab"),"Padding a batch","Pick sentences; the batch is padded to its longest sequence");
+  const pick=new Set(["hello","where is the station","turn left","i need a taxi"]);
+  const out=el("div",{role:"status","aria-live":"polite"});
+  const enc=(t,V,bos)=>{const c=tokz(t).map(x=>V[x]!==undefined?V[x]:1);return bos?[2,...c,3]:[...c,3]};
+  function draw(){
+    const ps=PAIRS.filter(p=>pick.has(p[0]));
+    if(!ps.length){out.replaceChildren(el("p",{class:"mini"},"Select at least one sentence."));return}
+    const S=ps.map(p=>enc(p[0],SV,false)),T=ps.map(p=>enc(p[1],TV,true));
+    const ms=Math.max(...S.map(x=>x.length)),mt=Math.max(...T.map(x=>x.length));
+    const grid=(rows,m,title)=>el("div",null,el("h4",{style:"font:700 .95rem var(--sans);margin:12px 0 6px"},title+" — shape ("+rows.length+", "+m+")"),
+      el("div",{class:"tw"},el("table",{class:"tbl"},el("tbody",null,rows.map((r,i)=>el("tr",null,el("th",{scope:"row",class:"m"},"len "+r.length),Array.from({length:m},(_,j)=>el("td",{class:"m",style:j>=r.length?"color:#6B7078;background:#E3E6EA":""},j<r.length?String(r[j]):"0 (pad)"))))))));
+    out.replaceChildren(grid(S,ms,"Source IDs"),grid(T,mt,"Target IDs"),
+      el("p",{class:"mini"},"Padding (ID 0) makes the rows rectangular. The source lengths are kept so attention can mask the padded positions. The lesson's batch printed shapes (8, 5) and (8, 8); the shape depends on which sentences land in the batch."));
+  }
+  const ch=el("div",{class:"chips",role:"group","aria-label":"Sentences in the batch"});
+  PAIRS.forEach(p=>{const c=el("button",{type:"button",class:"chip","aria-pressed":pick.has(p[0])},p[0]);c.onclick=()=>{pick.has(p[0])?pick.delete(p[0]):pick.add(p[0]);c.setAttribute("aria-pressed",pick.has(p[0]));draw()};ch.append(c)});
+  b.append(ch,out);draw();
+})();
+
+/* ---------- parameter lab ---------- */
+(function(){
+  const b=labShell($("#mdlLab"),"What the model is made of","Parameter counts computed from the layer sizes (not printed in the lesson)");
+  let E=48,H=64;
+  const out=el("div",{role:"status","aria-live":"polite"});
+  const gru=(i,h)=>3*(i*h+h*h+2*h);
+  function draw(){
+    const encE=53*E,encG=gru(E,H),att=2*H*H+H,decE=64*E,decG=gru(E+H,H),outL=(H+H+E)*64+64;
+    const parts=[["Encoder embedding (53×"+E+")",encE],["Encoder GRU",encG],["Decoder embedding (64×"+E+")",decE],["Additive attention",att],["Decoder GRU",decG],["Output layer",outL]];
+    const tot=parts.reduce((s,p)=>s+p[1],0),mx=Math.max(...parts.map(p=>p[1]));
+    out.replaceChildren(el("div",{class:"bars"},parts.map(p=>el("div",{class:"bar",style:"grid-template-columns:190px 1fr 80px"},el("span",{class:"t",style:"text-align:left"},p[0]),el("span",{class:"tr"},el("i",{style:`width:${p[1]/mx*100}%`})),el("span",{class:"n"},nf(p[1]))))),
+      el("div",{class:"calc"},el("div",null,el("span",null,"Encoder total"),el("b",null,nf(encE+encG))),el("div",null,el("span",null,"Decoder total (embedding + attention + GRU + output)"),el("b",null,nf(decE+att+decG+outL))),el("div",{class:"res2"},el("span",null,"Model total"),el("b",null,nf(tot)))),
+      el("p",{class:"mini"},"At the lesson's sizes (embedding 48, hidden 64) the total is 81,264. The attention layers have no bias terms, matching the code."));
+  }
+  b.append(slider("pe","Embedding size",16,96,8,E,v=>{E=v;draw()}).row,slider("ph","Hidden size",16,128,8,H,v=>{H=v;draw()}).row,out);draw();
+})();
+
+/* ---------- mask lab ---------- */
+(function(){
+  const b=labShell($("#maskLab"),"Why padding is masked","Hand-set scores for a 5-position batch row");
+  const e0=[1.2,.3,.8,1.5,.9];let L=3,on=true;
+  const out=el("div",{role:"status","aria-live":"polite"});
+  function draw(){
+    const e=e0.map((x,i)=>on&&i>=L?-1e9:x),a=sm(e);
+    out.replaceChildren(el("div",{class:"bars"},e0.map((x,i)=>el("div",{class:"bar"},el("span",{class:"t"},i<L?"token "+(i+1):"pad "+(i+1)),el("span",{class:"tr"},el("i",{style:`width:${a[i]*100}%`})),el("span",{class:"n"},(on&&i>=L?"−1e9 → ":"score "+fmt(x,1)+" → ")+fmt(a[i],3))))),
+      el("p",{class:"mini"},on?"With masked_fill, padded positions get −1e9 before softmax and receive effectively zero weight.":"Without the mask, padded positions take a share of the attention that belongs to real tokens."));
+  }
+  b.append(slider("ml","Real tokens in this row",1,5,1,L,v=>{L=v;draw()}).row,seg([["on","Mask on"],["off","Mask off"]],"on",k=>{on=k==="on";draw()},"Mask"),out);draw();
+})();
+
+/* ---------- training ---------- */
+(function(){
+  const b=labShell($("#trainLab"),"Training and validation loss","The six epochs printed by the lesson (80 in total)");
+  const ep=[1,10,20,40,60,80],tr=[4.173,.076,.005,.002,.001,.001],va=[3.606,4.291,4.936,5.223,5.373,5.486];
+  const P=makePlot({w:520,h:320,xr:[0,80],yr:[0,6],xt:[0,20,40,60,80],yt:[0,1,2,3,4,5,6],xl:"Epoch",yl:"Loss",label:"Training loss falls to about 0.001 while validation loss rises from 3.606 to 5.486"});
+  const ln=Math.log(64);
+  P.svg.append(sv("line",{x1:P.X(0),x2:P.X(80),y1:P.Y(ln),y2:P.Y(ln),stroke:"#5A6068","stroke-dasharray":"3 4"}),sv("text",{x:P.X(80),y:P.Y(ln)-5,"text-anchor":"end"},"ln 64 = 4.159 (uniform guess)"));
+  const pl=(d,col,dash)=>sv("polyline",{points:ep.map((x,i)=>P.X(x)+","+P.Y(d[i])).join(" "),fill:"none",stroke:col,"stroke-width":2.5,"stroke-dasharray":dash});
+  P.svg.append(pl(tr,"#A3161F"),pl(va,"#2F343B","6 4"));
+  const mt=[],mv=[];
+  ep.forEach((x,i)=>{const c=sv("circle",{cx:P.X(x),cy:P.Y(tr[i]),r:5,fill:"#A3161F"}),s=sv("rect",{x:P.X(x)-5,y:P.Y(va[i])-5,width:10,height:10,fill:"#2F343B"});P.svg.append(c,s);mt.push(c);mv.push(s)});
+  const out=el("div",{role:"status","aria-live":"polite"});
+  function sel(i){mt.forEach((c,k)=>c.setAttribute("r",k===i?8:5));mv.forEach((s,k)=>{const z=k===i?8:5;s.setAttribute("width",2*z);s.setAttribute("height",2*z);s.setAttribute("x",P.X(ep[k])-z);s.setAttribute("y",P.Y(va[k])-z)});
+    out.replaceChildren(el("div",{class:"kpi"},el("div",null,el("b",null,"Epoch "+ep[i]),el("small",null,"printed checkpoint")),el("div",null,el("b",null,fmt(tr[i],3)),el("small",null,"train loss (● solid red)")),el("div",null,el("b",null,fmt(va[i],3)),el("small",null,"valid loss (■ dashed grey)"))))}
+  b.append(el("div",{class:"legend2"},el("span",null,"● train loss, solid red line"),el("span",null,"■ validation loss, dashed grey line"),el("span",null,"Lines join only the printed epochs")),P.svg,slider("te","Printed epoch",0,5,1,0,v=>sel(v),v=>String(ep[v])).row,out);sel(0);
+  b.append(el("div",{class:"call warn",style:"margin-top:14px"},el("strong",{class:"t"},"Reading the curves"),el("p",null,"Training loss collapses to about 0.001 while validation loss climbs from 3.606 to 5.486, which points to memorisation of 25 training pairs, judged on only 5 validation pairs. The epoch-1 training loss (4.173) is close to ln 64 ≈ 4.159, the loss of guessing uniformly over the 64 target tokens. The loop keeps the last epoch's weights; it has no early stopping or checkpointing. Training mixes teacher forcing (ratio 0.7) while validation uses 0.0, so the two losses are not measured under identical conditions.")));
+})();
+
+/* ---------- greedy generation ---------- */
+(function(){
+  const b=labShell($("#genLab"),"Greedy translation, one token at a time","Outputs printed by the lesson");
+  const R={"hello":"bonjour","where is the station":"ou est la gare","turn left":"tournez a gauche","i need a taxi":"j ai besoin d un taxi"};
+  let cur=null,n=0;
+  const out=el("div",{role:"status","aria-live":"polite"}),nx=el("button",{type:"button",class:"btn"},"Next token");
+  function draw(){
+    const g=R[cur].split(" "),gold=PAIRS.find(p=>p[0]===cur)[1],seq=["<bos>",...g,"<eos>"],shown=seq.slice(0,n+1);
+    out.replaceChildren(el("p",{class:"cap"},"Source: "+cur),tiles(shown,"changed"),
+      n>=seq.length-1?el("p",{class:"mini"},(R[cur]===gold?"✓ ":"✕ ")+"Translation: "+R[cur]+" · reference: "+gold+". This sentence is in the training set."):el("p",{class:"mini"},"Each produced token is fed back in as the next input."));
+    nx.disabled=n>=seq.length-1;
+  }
+  nx.onclick=()=>{n++;draw()};
+  b.append(chipsRow(Object.keys(R).map(k=>[k,k]),k=>{cur=k;n=0;draw()},"Source sentence"),nx,out);$$(".chip",b)[1].click();
+})();
+
+/* ---------- heat map ---------- */
+(function(){
+  const b=labShell($("#heatLab"),"Reading a translation attention matrix","Illustrative weights for “where is the station” → “ou est la gare”");
+  const S=["where","is","the","station","<eos>"],T=["ou","est","la","gare","<eos>"];
+  const A=[[.70,.10,.05,.10,.05],[.10,.70,.08,.07,.05],[.05,.10,.65,.15,.05],[.04,.04,.12,.75,.05],[.03,.03,.04,.10,.80]];
+  let k=1;const out=el("div"),note=el("p",{class:"mini",role:"status","aria-live":"polite"});
+  function draw(){
+    const R=A.map(r=>{const p=r.map(x=>Math.pow(x,k)),s=p.reduce((a,c)=>a+c,0);return p.map(x=>x/s)});
+    out.replaceChildren(el("div",{class:"tw"},el("table",{class:"tbl",style:"font-size:.84rem"},el("thead",null,el("tr",null,el("th",{scope:"col"},"target ↓ / source →"),S.map(w=>el("th",{scope:"col",class:"m"},w)))),
+      el("tbody",null,R.map((r,i)=>{const mx=Math.max(...r);return el("tr",null,el("th",{scope:"row",class:"m"},T[i]),r.map(v=>el("td",{class:"m",style:`text-align:center;background:rgba(163,22,31,${(v/mx*.85).toFixed(2)});color:${v/mx>.5?"#fff":"#1B1E23"}`},fmt(v,2))))})))));
+    note.textContent="Each row sums to 1. A larger value means more relative attention on that source position at that decoding step. "+(k>1?"Sharpened view.":k<1?"Diffused view.":"")+" These weights are set by hand; the trained model's real matrix is the (5, 5) figure in the lesson. Attention is a diagnostic view, not proof of causation or of a correct translation.";
+  }
+  b.append(slider("hk","Sharper ← → more diffuse",.4,2,.2,1.4,v=>{k=2.4-v;draw()},v=>fmt(v,1)).row,out,note);
+  draw();
+})();
+
+/* ---------- quizzes ---------- */
+(function(){
+  const Q={
+    q1:{q:"What is the main limitation of a basic Seq2Seq model that uses a fixed context vector?",o:["The decoder relies on one fixed summary of the complete source sentence.","The encoder creates a separate vocabulary for every source token.","The decoder predicts every target token simultaneously.","The source and target sentences must contain exactly the same number of tokens."],c:0,e:"In a basic fixed-context model the encoder's final state must summarise the whole source. As the source grows, details may be compressed or diluted in that single fixed-size representation."},
+    q2:{q:"How does the attention mechanism generate a context vector during each decoder step?",o:["It uses the final encoder state as context for every decoder step.","It selects a random source token to represent the current decoder step.","It assigns equal weights to all source positions when building context.","It scores source states, normalizes the scores, and combines them using weights."],c:3,e:"Attention compares the current decoder state with the encoder states, softmax turns the scores into weights, and the weighted sum is a context vector specific to that step."},
+    q3:{q:"Padded source positions must not receive attention. Which option correctly fills both blanks?",code:"# energy: [batch, source_time]\n# mask:   [batch, source_time], True means the position is padding\n\nenergy = energy.________(mask, -1e9)\nweights = torch.softmax(energy, dim=____)\ncontext = torch.bmm(weights.unsqueeze(1), encoder_outputs).squeeze(1)",o:["masked_fill, 1","fill, -1","masked_fill, 0","replace, -1"],c:0,e:"masked_fill(mask, -1e9) gives padded positions a very negative score, and softmax over dim=1 normalises across the source-time dimension, so padding gets effectively zero weight."},
+    q4:{q:"The notebook plots an attention matrix with rows as generated target tokens and columns as source tokens. What does a larger value in one cell represent?",o:["The source token directly determines the generated target token.","The decoder gives greater attention to that source position during the current decoding step.","The source token is excluded from the attention calculation during preprocessing.","The generated target token is always a correct translation of that source token."],c:1,e:"A larger cell means more relative attention weight on that source position at that step. The map is a useful diagnostic, but weights alone do not prove causality or translation correctness."}
+  };
+  $$(".quiz[data-quiz]").forEach(host=>{
+    const d=Q[host.dataset.quiz],L="ABCD",fb=el("div",{class:"fb",role:"status"}),opts=[],body=el("div",{class:"qb"},el("p",{class:"q"},d.q));
+    if(d.code)body.append(el("pre",{class:"qcode",style:"background:#1B1E23;color:#EDEFF2;padding:12px 14px;border-radius:8px;overflow:auto;font:.85rem/1.5 var(--mono);margin:0 0 12px"},d.code));
+    d.o.forEach((t,i)=>{
+      const bt=el("button",{type:"button",class:"opt"},el("span",{class:"mk","aria-hidden":"true"},L[i]),el("span",null,t));
+      bt.addEventListener("click",()=>{
+        opts.forEach((x,k)=>{x.disabled=true;if(k===d.c){x.classList.add("right");x.firstChild.textContent="✓"}});
+        if(i!==d.c){bt.classList.add("wrong");bt.firstChild.textContent="✕"}
+        const ok=i===d.c;
+        fb.replaceChildren(el("p",null,el("b",null,ok?"Correct. ":"Not quite. "),(ok?"":"The answer is “"+d.o[d.c].replace(/[.]$/,"")+"”. ")+d.e),
+          el("button",{class:"btn ghost",type:"button",onclick:()=>{opts.forEach((x,k)=>{x.disabled=false;x.classList.remove("right","wrong");x.firstChild.textContent=L[k]});fb.classList.remove("show");fb.replaceChildren()}},"Try again"));
+        fb.classList.add("show");
+      });
+      opts.push(bt);body.append(bt);
+    });
+    body.append(fb);host.append(el("div",{class:"qh"},"Check your understanding"),body);
+  });
+})();
+
+/* ---------- copy ---------- */
+$$("[data-copy]").forEach(b=>b.addEventListener("click",async()=>{
+  const t=$("#"+b.dataset.copy).textContent;
+  try{await navigator.clipboard.writeText(t);b.textContent="Copied"}catch(e){const r=document.createRange();r.selectNodeContents($("#"+b.dataset.copy));const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent="Selected, press copy"}
+  setTimeout(()=>b.textContent="Copy prompt",1800);
+}));
+})();
+
+</script>
+</body>
+</html>
